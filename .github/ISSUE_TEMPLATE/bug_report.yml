@@ -1,0 +1,66 @@
+name: Bug report
+description: 报告可复现的问题（个人项目，无 SLA）
+title: "[Bug] "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈。提交前请先搜索已有 issue，并**删除任何 API key、令牌、私人提示词、真实本机用户路径等敏感信息**。
+        安全问题请不要在这里提交，请按 SECURITY.md 通过 GitHub Security Advisory 私下报告。
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 问题描述
+      description: 实际发生了什么？你期望发生什么？
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. ...
+        2. ...
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: plugin-version
+    attributes:
+      label: 插件版本
+      placeholder: "例如 0.4.0"
+    validations:
+      required: true
+  - type: input
+    id: dsh-version
+    attributes:
+      label: DSH 版本与 profile
+      placeholder: "例如 stock DSH 0.2.x / web profile / 已叠加 team-core.patch.yml"
+    validations:
+      required: true
+  - type: input
+    id: node-os
+    attributes:
+      label: Node.js / 操作系统
+      placeholder: "例如 Node 24 / Windows 11"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 相关日志 / 命令输出（脱敏后）
+      description: 例如 node scripts/team.mjs doctor --json、node scripts/team.mjs verify 的摘要、team_role({action:"status"}) 中的 host.presetBridge
+      render: text
+    validations:
+      required: false
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 我已移除凭据、私人提示词和真实本机用户路径
+          required: true
+        - label: 我已尝试在最新 0.4.x 版本上复现
+          required: false

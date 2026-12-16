@@ -1,0 +1,4 @@
+# dsh-subagent-rolematrix bundle patch: inserts the role-card plugin into a profile's layer stack.
+- insert:
+    - id: dsh-subagent-rolematrix
+      name: 'dsh-subagent-rolematrix'

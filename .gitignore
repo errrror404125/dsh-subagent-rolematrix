@@ -1,0 +1,37 @@
+# 依赖与缓存
+node_modules/
+tmp/
+coverage/
+.cache/
+
+# 本地备份与日志
+*.bak
+*.bak-*
+*.bak*
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# 环境与密钥
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# 打包产物
+*.tgz
+
+# 本机数据（角色卡、会话、spawn 映射等不应入库）
+.dsh/
+.roles-local/
+
+# 操作系统与编辑器
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
+*~

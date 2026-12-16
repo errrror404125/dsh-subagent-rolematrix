@@ -1,0 +1,35 @@
+# team-core.patch.yml —— agent-team overlay（随 dsh-subagent-rolematrix 分发，不自动加载）。
+#
+# 用法（二选一）：
+#   a) 把下面的 rows 合并进 profile 的 cordis.patch.yml；
+#   b) 作为 --patch overlay 指向本文件。
+#
+# 注意：
+#   - 若 profile 已手动挂载 agent-team / ui-agent-team（或用了官方
+#     @deepseek-ai/dsh-experimental-agent-team-profile），不要再重复挂载，同 id 会冲突。
+#   - v6：不再 insert tool-agent-team。团队成员委派由本插件自带的
+#     team_role / team_spawn / team_review 三个工具承担；tool-agent-team 会再挂一套
+#     旧团队工具 + 旧长提示词，重复计费并撑大工具 schema。
+#     若 profile 其它地方已有 tool-agent-team 行，请显式写 disabled: true。
+#   - 插件自身的 bundle patch（cordis.patch.yml）只插入 dsh-subagent-rolematrix 一行，不含这些 rows。
+#   - agent-team.maxMembers 应 >= dsh-subagent-rolematrix 插件 config 的 maxMembers
+#     （插件默认 16；此处推荐 32）。
+
+# legacy 一次性委派工具禁用，由 Team 工具接管：
+- id: tool-subagent-control
+  disabled: true
+- id: tool-subagent
+  disabled: true
+- id: tool-subagent-fork
+  disabled: true
+
+- insert:
+    - id: agent-team
+      name: '@deepseek-ai/dsh-experimental-agent-team'
+      config:
+        maxMembers: 32
+        maxTasks: 256
+        maxMessageBytes: 65536
+        disposalTimeoutMs: 5000
+    - id: ui-agent-team
+      name: '@deepseek-ai/dsh-experimental-client-ui-agent-team'

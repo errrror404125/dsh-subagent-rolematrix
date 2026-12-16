@@ -1,0 +1,82 @@
+{
+  "name": "dsh-subagent-rolematrix",
+  "version": "0.4.0",
+  "description": "Lightweight role cards and team workflow for DSH agent-team: role-card settings editor, 5 action tools (role/spawn/review/comm/task), subagent tool trimming, brief lint, plan slicing, layered review gates and compact cache-friendly prompts. Tool-card MCP workers are only for mechanical, high-volume, repetitive, low-difficulty MCP work (batch tasks / long lists / large-schema batch processing); do not use them for Blender visual iteration, MATLAB small schemas or ordinary interaction. Main-session MCP is managed by the lazy-loading MCP (mcp-lazy) plugin and is not disabled by this plugin. Runs on stock DSH 0.2.x via a runtime host-bridge (lib/host-bridge.mjs) that injects agentPreset/agentOptions into subagents; no patched host package required.",
+  "type": "module",
+  "license": "MIT",
+  "author": "errrror404125",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/errrror404125/dsh-subagent-rolematrix.git"
+  },
+  "homepage": "https://github.com/errrror404125/dsh-subagent-rolematrix#readme",
+  "bugs": {
+    "url": "https://github.com/errrror404125/dsh-subagent-rolematrix/issues"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "subagent",
+    "role-card",
+    "agent-team",
+    "team-workflow",
+    "mcp",
+    "cordis",
+    "plugin"
+  ],
+  "main": "lib/index.js",
+  "bin": {
+    "dsh-subagent-rolematrix": "./scripts/team.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "verify": "node scripts/team.mjs verify",
+    "doctor": "node scripts/team.mjs doctor"
+  },
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/client.js",
+    "lib/handoff-schema.mjs",
+    "lib/hard-mode.mjs",
+    "lib/host-adapter.mjs",
+    "lib/mcp-servers.mjs",
+    "lib/roles-mirror.mjs",
+    "lib/tool-cards.mjs",
+    "lib/tool-scope.mjs",
+    "lib/plan-slice.mjs",
+    "lib/brief-lint.mjs",
+    "lib/verdict-gate.mjs",
+    "lib/prompt-profiles.mjs",
+    "lib/traits.mjs",
+    "lib/host-bridge.mjs",
+    "scripts/team.mjs",
+    "model-allowlist.json",
+    "cordis.patch.yml",
+    "team-core.patch.yml",
+    "docs/handoff-templates.md",
+    "docs/parallel-workflow.md",
+    "docs/engineering-notes.md",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "SECURITY.md",
+    "CONTRIBUTING.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web"
+    }
+  },
+  "dependencies": {
+    "@deepseek-ai/schemastery": "3.18.5"
+  }
+}
