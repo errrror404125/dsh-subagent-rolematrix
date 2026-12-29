@@ -1,6 +1,6 @@
-import test from "node:test";
+import baseTest from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { readFileSync, mkdirSync, writeFileSync, rmSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { homedir, tmpdir } from "node:os";
 import vm from "node:vm";
@@ -8,17 +8,23 @@ import vm from "node:vm";
 // The role-card helpers live inside the installed (patched) tool package, not in this repo.
 // Extract that region verbatim and run it in a sandbox so the real shipped code is exercised.
 const PKG = "C:/Users/Administrator/AppData/Roaming/npm/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-experimental-tool-agent-team/lib/index.js";
-const src = readFileSync(PKG, "utf8");
-const START = "/** Local patch (not upstream): fold the four optional agent* args";
-const END = "/** Register the complete Team tool set in one exact Agent scope. */";
-const from = src.indexOf(START);
-const to = src.indexOf(END);
-assert.ok(from > 0 && to > from, "helper region must be present in the installed package");
-const region = src.slice(from, to);
-const sandbox = { process, join, homedir, readFileSync, console, Error, String, JSON, Array };
-vm.createContext(sandbox);
-vm.runInContext(region + "\n;globalThis.__h = { spawnAgentOptions, readRoleCard, applyRoleCard, roleCardFile };", sandbox);
-const { spawnAgentOptions, applyRoleCard, roleCardFile } = sandbox.__h;
+// DSH 0.4+ replaced that package; skip the legacy-host tests when the patched file is gone.
+const LEGACY_PRESENT = existsSync(PKG);
+const test = LEGACY_PRESENT ? baseTest : ((name, fn) => baseTest(name, { skip: "legacy dsh-experimental-tool-agent-team package removed in DSH 0.4" }, () => {}));
+let spawnAgentOptions, applyRoleCard, roleCardFile;
+if (LEGACY_PRESENT) {
+	const src = readFileSync(PKG, "utf8");
+	const START = "/** Local patch (not upstream): fold the four optional agent* args";
+	const END = "/** Register the complete Team tool set in one exact Agent scope. */";
+	const from = src.indexOf(START);
+	const to = src.indexOf(END);
+	assert.ok(from > 0 && to > from, "helper region must be present in the installed package");
+	const region = src.slice(from, to);
+	const sandbox = { process, join, homedir, readFileSync, console, Error, String, JSON, Array };
+	vm.createContext(sandbox);
+	vm.runInContext(region + "\n;globalThis.__h = { spawnAgentOptions, readRoleCard, applyRoleCard, roleCardFile };", sandbox);
+	({ spawnAgentOptions, applyRoleCard, roleCardFile } = sandbox.__h);
+}
 
 const REAL = "C:/Users/Administrator/.dsh/teams/roles.json";
 const real = JSON.parse(readFileSync(REAL, "utf8"));

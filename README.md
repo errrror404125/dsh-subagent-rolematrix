@@ -8,7 +8,7 @@ DSH（DeepSeek Harness）的轻量角色卡与团队工作流插件：用可编�
 
 - 当前版本：`0.4.0`（未发布到 npm，直接从仓库 checkout 安装）
 - 许可证：MIT
-- 宿主：DSH 0.2.x（stock 宿主可用；0.3 未验证）
+- 宿主：DSH 0.2.x 或 0.4.0+（0.4 经 `lib/teams-compat.mjs` 把旧的 team 服务 API 适配到 `ctx.subagents`；0.3 未验证）
 - 仓库：<https://github.com/errrror404125/dsh-subagent-rolematrix>
 
 ## 功能概览
@@ -52,7 +52,7 @@ DSH（DeepSeek Harness）的轻量角色卡与团队工作流插件：用可编�
 ## 安装
 
 ### 环境要求
-- DSH 0.2.x（stock 即可，需要 `agent-team` / `ui-agent-team` 两个服务；旧版 `tool-agent-team` 不再需要，如 profile 里存在请 `disabled: true`）。
+- DSH 0.2.x 或 0.4.0+（stock 即可，需要 `agent-team` / `ui-agent-team` 两个服务；0.4 下 `agent-team` 配置只接受 `maxTasks`，旧字段 `maxMembers` 等会报 TeamError；旧版 `tool-agent-team` 不再需要，如 profile 里存在请 `disabled: true`）。
 - Node.js 18+（使用内置 `node --test`；本仓库在 Windows + Node 24 环境下开发和测试）。
 - DSH CLI 在 `PATH` 中；找不到时可用环境变量 `DSH_TEAM_DSH_BIN` 指定二进制。
 

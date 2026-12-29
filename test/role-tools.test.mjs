@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync, rmSync } from "node:fs";
+import { readFileSync, writeFileSync, rmSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { homedir, tmpdir } from "node:os";
 import vm from "node:vm";
@@ -112,8 +112,9 @@ test("client.js TOOL_KEYS matches the server list", () => {
 	assert.deepEqual(clientKeys, [...TOOL_KEYS]);
 });
 
-test("patched applyRoleCard passes agentPreset from the card tools allowlist", async () => {
+test("patched applyRoleCard passes agentPreset from the card tools allowlist", async (t) => {
 	const PKG = "C:/Users/Administrator/AppData/Roaming/npm/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-experimental-tool-agent-team/lib/index.js";
+	if (!existsSync(PKG)) { t.skip("legacy dsh-experimental-tool-agent-team package removed in DSH 0.4"); return; }
 	const src = readFileSync(PKG, "utf8");
 	const START = "/** Local patch (not upstream): fold the four optional agent* args";
 	const END = "/** Register the complete Team tool set in one exact Agent scope. */";
