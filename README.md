@@ -4,11 +4,12 @@
 >
 > 这是一个个人自用的 DSH 插件，按现状（AS IS）开源，不提供任何支持、SLA 或兼容性保证。欢迎阅读、参考和 Fork，使用风险请自负。
 
-DSH（DeepSeek Harness）的轻量角色卡与团队工作流插件：用可编辑的**角色卡**描述子代理，用 5 个 action 工具完成委派、评审、通信与任务板操作，并通过运行期 host bridge 让角色卡的模型与提示词设置在 stock（未打补丁）DSH 0.2.x 上生效。
+DSH（DeepSeek Harness）的原生智能体协作增强插件：用可编辑的**角色卡**描述子代理，把角色卡编译为原生 `role-<id>` Agent Preset，并提供角色推荐、按角色委派、工具面裁剪、brief lint、plan 切片、评审门禁与分层提示词。协作基座（子代理委派/通信/等待/任务板、原生「智能体团队协作」开关与上限/模型设置）全部复用 DSH 0.4 原生能力，插件不再维护自己的团队开关、通信或任务板。
 
-- 当前版本：`0.4.0`（未发布到 npm，直接从仓库 checkout 安装）
+- 当前版本：`0.5.0`（未发布到 npm，直接从仓库 checkout 安装）
 - 许可证：MIT
-- 宿主：DSH 0.2.x 或 0.4.0+（0.4 经 `lib/teams-compat.mjs` 把旧的 team 服务 API 适配到 `ctx.subagents`；0.3 未验证）
+- 宿主：DSH 0.4.0+（依赖原生 `subagent` / `subagent_fork` / `list_agents` / `send_message` / `wait_agent` / `interrupt_agent` / `team_task_*` 与 `agent-team` 插件；`tool-subagent` / `tool-subagent-fork` / `tool-agent-team` 需在 profile 启用）
+- 仓库：<https://github.com/errrror404125/dsh-subagent-rolematrix>
 - 仓库：<https://github.com/errrror404125/dsh-subagent-rolematrix>
 
 ## 功能概览
@@ -18,26 +19,25 @@ DSH（DeepSeek Harness）的轻量角色卡与团队工作流插件：用可编�
 - 支持卡片搜索/过滤、"最近使用"词条分组、卡片标识（工具卡徽标、MCP 缺失警告、示例 chip）、MCP 服务器下拉刷新，"恢复示例卡"不会覆盖已有卡片。
 - 角色数据以纯 JSON 存放，默认 `~/.dsh/teams/roles.json`（可用 `DSH_TEAM_ROLES_FILE` / `DSH_TEAMS_DIR` 覆盖）；内置两张示例卡 `example-executor`、`example-reviewer`。
 
-### 5 个团队工具
-旧版十多个细碎工具已全部收敛为 5 个按 `action` 分派的工具，返回紧凑单行 JSON：
+### 3 个角色/质量增强工具
+原生子代理/团队工具负责协作，本插件只保留角色与质量增强工具，返回紧凑单行 JSON：
 
 | 工具 | action | 用途 |
 | --- | --- | --- |
-| `team_role` | `list` / `get` / `suggest` / `status` / `mode` | 查看角色卡、按任务推荐角色、查看团队与宿主桥接状态、读写团队默认开关 |
-| `team_spawn` | `spawn` / `dispatch` / `prune` / `wait` | 按 `role_id` 拉起子代理、建任务并委派、回收成员、等待结果（`spawn`/`dispatch`/`prune` 仅 lead） |
+| `team_role` | `list` / `get` / `suggest` / `status` | 查看角色卡、按任务推荐角色、查看宿主服务与原生团队开关状态（不再提供 `mode` 写开关） |
+| `team_spawn` | `spawn`（默认） | 按 `role_id` 通过原生 `subagents.startActivation` 委派子代理；支持原生 preset、模型/思考强度覆盖、plan 切片与 brief lint。`dispatch`/`prune`/`wait` 已移除，请改用原生 `team_task_create`、`interrupt_agent`/`list_agents`、`wait_agent` |
 | `team_review` | `verdict` / `visual` / `hard` / `fallback` / `diagnose` | 落库评审结论（`pass`/`needs_revision`/`reject`）、视觉/困难模式评审、兜底选人、子代理失败诊断 |
-| `team_comm` | `list` / `send` / `interrupt` | 轻量团队通信（仅 lead） |
-| `team_task` | `create` / `list` / `get` / `update` | 任务板；`update` 支持 `claim`/`release`/`edit`/`set_dependencies`/`complete`/`reopen`/`reassign`/`delete` |
+
+通信、任务板、会话开关与团队上限/回收由 DSH 原生工具和原生「智能体团队协作」开关负责；插件不再提供 `team_comm` / `team_task` 工具、`mode` 路由或输入框团队 chip。
 
 ### 工具子代理与主会话 MCP
 - 角色卡 `kind: "tool"` 是**工具子代理（MCP worker）卡**：绑定一个 MCP server，spawn 时根据宿主检测到的 server 配置生成 worker preset（MCP 行 + 裁剪后的工具面 + `team-mcp-worker` skill）。
 - 工具卡只适合**机械、大量、重复、低难度、很费 token** 的 MCP 批处理（长列表、大 schema 批处理等）；不建议用于 Blender 视觉迭代、MATLAB 小 schema 或普通交互。
 - **主会话 MCP 由懒加载插件 mcp-lazy 管理，本插件不接管、不禁用**；`GET /dsh-subagent-rolematrix/mcp` 只做只读检测，供设置页展示。
 
-### Stock DSH 0.2.x 运行期 host bridge
-- stock DSH 0.2.x 的 `dsh-experimental-agent-team` 在转发 teammate 启动请求时，不会携带角色卡的 `agentPreset` / `agentOptions`。
-- `lib/host-bridge.mjs` 在运行期包装 `subagents.startActivation`，只对本插件注册过的 spawn prompt 注入这两个字段；宿主已原生透传时不覆盖，无关激活原样通过；attach 失败只记录原因、不抛错（优雅降级）。
-- 不需要修改宿主包，也不需要"本机已打补丁的 agent-team"。`team_role({action:"status"})` 的 `host.presetBridge`（`attached` / `wrapped` / `reason`）可查看桥接状态。
+### 原生协作基座
+- 协作、通信、等待、任务板与团队开关都走 DSH 0.4 原生能力（`subagent` / `subagent_fork` / `list_agents` / `send_message` / `wait_agent` / `interrupt_agent` / `team_task_*`、原生「智能体团队协作」开关）；插件不再包装 `subagents.startActivation`，也不维护自管 mode/prune 路由。
+- `team_spawn` 通过原生 `subagents.startActivation` 传递角色卡 preset 与模型偏好，因此需启用原生 `tool-subagent` / `tool-subagent-fork` / `tool-agent-team`。
 
 ### Token 优化与工作流护栏
 - **提示词分层**：`promptProfile` 支持 `compact`（默认）/ `standard` / `minimal` / `custom`，`promptOverrides` 可按段覆盖；完整协议放进内置 skill `team-workflow`，按需加载。
@@ -162,9 +162,8 @@ node scripts/team.mjs prompts           # 提示词分层预算指标
 ```
 dsh-subagent-rolematrix/
 ├─ lib/
-│  ├─ index.js            # 后端插件主体：角色存储、5 个 team_* 工具、HTTP 路由、内置 skill
+│  ├─ index.js            # 后端插件主体：角色存储、3 个增强工具（team_role/team_spawn/team_review）、HTTP 路由、内置 skill
 │  ├─ client.js           # 设置页前端 bundle（手写 React.createElement）
-│  ├─ host-bridge.mjs     # stock 宿主运行期兼容桥（agentPreset/agentOptions）
 │  ├─ host-adapter.mjs    # DSH 0.3 适配层（未验证，缺失服务时优雅降级）
 │  ├─ prompt-profiles.mjs # 提示词分层与内置 skill 文本
 │  ├─ tool-scope.mjs      # 角色卡 tools → 全局工具映射与裁剪
@@ -194,10 +193,9 @@ dsh-subagent-rolematrix/
 - **部分测试依赖本机 Windows DSH 环境**：测试数量与结果会随宿主版本/环境变化，以实际输出为准；tarball 安装无 `test/` 时 verify 的测试项为 `skipped`。
 - 未做 worktree/文件锁隔离（共享 checkout；写集重叠只在任务板 `writeScopeWarnings` 中警告），并发写冲突需调用方自行避免。
 - 同一本地串行模型（例如本地 Qwen 服务）不能真正并行，fan-out 仅对互不依赖且写集不重叠的子任务有意义。
-- 自动回收的挂机时长基于会话文件 mtime，不是实时活动追踪；修改 `autoPruneIntervalMinutes` 需重载插件生效。
-- 设置页暂未暴露回收按钮与自定义词条 UI（词条库为内置只读；`POST /dsh-subagent-rolematrix/prune` 路由已备好）。
-- 子代理默认**没有** `team_*` 工具（工具面裁剪）；需要 worker 间直接通信或自主更新任务板时，必须在角色卡 `tools` 里显式放开对应工具。
-- `team_task` 不做额外的 lead-only 校验，依赖宿主 `agentTeams` 服务自身的权限检查。
+- 成员上限、自动回收与中断由原生子智能体设置/`interrupt_agent` 接管；插件不再维护 `maxMembers`/`autoPrune` 定时器或 `/prune` 路由。
+- 子代理默认没有 `team_*` 工具（工具面裁剪）；需要 worker 间直接通信或自主更新任务板时，需在 profile/工具面显式放开原生工具。
+- 通信、任务板与等待由原生 `send_message`、`team_task_*`、`wait_agent` 负责；`team_review` 的写入/读取门禁读取原生 `agentTeams.isEnabled` 与 `subagents.rootOf`。
 - 不提供官方式 Web 成员/任务看板，继续复用官方 `ui-agent-team`。
 - 未发布 npm；仓库历史包名：`dsh-team-roles` → `dsh-subgant-rolematrix`（0.3.0，拼写笔误）→ `dsh-subagent-rolematrix`（0.4.0 起）。
 

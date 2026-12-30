@@ -209,8 +209,8 @@ test("cli: install --write migrates cordis rows, package.json, node_modules link
   assert.ok(!cordis.includes("dsh-subgant-rolematrix"));
   assert.match(cordis, /- id: dsh-subagent-rolematrix\n {2}name: dsh-subagent-rolematrix\n/);
   assert.match(cordis, /roles:\n {6}executor:\n {8}provider: deepseek\n {8}model: deepseek-chat/);
-  assert.match(cordis, /- id: tool-subagent\n {2}disabled: true/);
-  assert.match(cordis, /- id: tool-agent-team\n {2}disabled: true/);
+  assert.doesNotMatch(cordis, /- id: tool-subagent\n {2}disabled: true/);
+  assert.doesNotMatch(cordis, /- id: tool-agent-team\n {2}disabled: true/);
   assert.match(cordis, /- insert:\n {4}- id: agent-team/);
   assert.match(cordis, /- id: ui-agent-team/);
 
@@ -262,7 +262,9 @@ test("cli: install runs dsh plugin add when the plugin is absent and degrades on
   assert.equal(j2.ok, true);
   assert.equal(j2.plugin.ok, false);
   assert.ok(j2.warnings.some((w) => w.includes("dsh plugin add failed") && w.includes("manual")));
-  assert.equal(fs.readFileSync(path.join(bad.dir, "cordis.patch.yml"), "utf8"), cordis);
+  const after = fs.readFileSync(path.join(bad.dir, "cordis.patch.yml"), "utf8");
+  assert.ok(after.startsWith(cordis));
+  assert.match(after, /- id: tool-agent-team\n      name: '@deepseek-ai\/dsh-tool-agent-team'/);
 });
 
 test("cli: install dry-run with missing plugin prints the plugin-add plan without running it", (t) => {

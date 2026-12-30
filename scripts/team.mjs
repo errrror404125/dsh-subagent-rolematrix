@@ -112,7 +112,6 @@ async function cmdVerify() {
   const syntaxFiles = [
     "lib/client.js",
     "lib/index.js",
-    "lib/host-bridge.mjs",
     "lib/prompt-profiles.mjs",
     "lib/traits.mjs",
     "scripts/team.mjs",
@@ -198,7 +197,6 @@ async function cmdVerify() {
         "model-allowlist.json",
         "scripts/team.mjs",
         "lib/traits.mjs",
-        "lib/host-bridge.mjs",
         "lib/prompt-profiles.mjs",
         "team-core.patch.yml",
         "docs/handoff-templates.md",
@@ -247,7 +245,6 @@ async function cmdDoctor() {
     "lib/client.js",
     "lib/prompt-profiles.mjs",
     "lib/traits.mjs",
-    "lib/host-bridge.mjs",
     "scripts/team.mjs",
   ];
   for (const f of files) {
@@ -832,27 +829,33 @@ function cmdInstall() {
     actions.push({ action: "migrate", target: "cordis.patch.yml", from: OLD_NAME, to: NEW_NAME, count: migrated.count });
   }
 
-  // (c) disable legacy/duplicate team tools and insert agent-team/ui-agent-team (idempotent).
-  for (const id of ["tool-subagent-control", "tool-subagent", "tool-subagent-fork", "tool-agent-team"]) {
-    if (hasId(text, id) && !isDisabled(text, id)) actions.push({ action: "disable", id });
+  // (c) native collaboration: enable native subagent/team tools instead of disabling them,
+  // and insert the DSH 0.4 native agent-team rows when missing.
+  const enableIds = ["tool-subagent-control", "tool-subagent-list-agents", "tool-subagent", "tool-subagent-fork", "tool-agent-team"];
+  for (const id of enableIds) {
+    if (hasId(text, id) && isDisabled(text, id)) actions.push({ action: "enable", id });
   }
   const inserts = [];
   if (!hasId(text, "agent-team")) {
-    inserts.push("    - id: agent-team\n      name: '@deepseek-ai/dsh-experimental-agent-team'\n      config:\n        maxMembers: 32\n        maxTasks: 256\n        maxMessageBytes: 65536\n        disposalTimeoutMs: 5000");
+    inserts.push("    - id: agent-team\n      name: '@deepseek-ai/dsh-agent-team'\n      config:\n        maxTasks: 256");
     actions.push({ action: "insert", id: "agent-team" });
   }
+  if (!hasId(text, "tool-agent-team")) {
+    inserts.push("    - id: tool-agent-team\n      name: '@deepseek-ai/dsh-tool-agent-team'\n      disabled: false");
+    actions.push({ action: "insert", id: "tool-agent-team" });
+  }
   if (!hasId(text, "ui-agent-team")) {
-    inserts.push("    - id: ui-agent-team\n      name: '@deepseek-ai/dsh-experimental-client-ui-agent-team'");
+    inserts.push("    - id: ui-agent-team\n      name: '@deepseek-ai/dsh-client-ui-agent-team'");
     actions.push({ action: "insert", id: "ui-agent-team" });
   }
   const needInsert = inserts.length > 0;
   let block = "";
-  if (actions.some((x) => x.action === "disable")) {
-    block += "\n# " + NEW_NAME + " one-click core overlay: disable legacy/duplicate team tools (added " + new Date().toISOString() + ")\n";
-    for (const x of actions.filter((y) => y.action === "disable")) block += "- id: " + x.id + "\n  disabled: true\n";
+  if (actions.some((x) => x.action === "enable")) {
+    block += "\n# " + NEW_NAME + " one-click native collaboration overlay: enable native subagent/team tools (added " + new Date().toISOString() + ")\n";
+    for (const x of actions.filter((y) => y.action === "enable")) block += "- id: " + x.id + "\n  disabled: false\n";
   }
   if (needInsert) {
-    block += "\n# " + NEW_NAME + " one-click core overlay: team services/UI (added " + new Date().toISOString() + ")\n- insert:\n" + inserts.join("\n") + "\n";
+    block += "\n# " + NEW_NAME + " one-click native collaboration overlay: team services/UI (added " + new Date().toISOString() + ")\n- insert:\n" + inserts.join("\n") + "\n";
   }
   const cordisChanged = migrated.count > 0 || block.length > 0;
 
@@ -967,8 +970,8 @@ Commands:
            replace an existing role in place (same validation/backup/atomic write)
   install  [--profile web] [--write] [--no-plugin] [--json]
            one-click migrate+install: rename old dsh-subgant-rolematrix rows/package refs,
-           rename the profile node_modules link, insert agent-team/ui-agent-team if missing,
-           disable legacy/tool-agent-team rows; when the plugin is absent run
+           rename the profile node_modules link, enable native subagent/team tools and
+           insert agent-team/tool-agent-team/ui-agent-team if missing; when the plugin is absent run
            \`dsh plugin --profile <profile> add link:<root>\` (skip with --no-plugin,
            override binary with DSH_TEAM_DSH_BIN). dry-run by default; --write backs up
            and writes atomically

@@ -3,6 +3,19 @@
 本文件记录 `dsh-subagent-rolematrix` 的重要变更。格式参考 Keep a Changelog，版本号遵循 SemVer。
 本项目为个人自用项目，仅在 0.4.0 起整理公开发布，不编造更早的版本记录。
 
+## 0.5.0 - 2026-12-30
+
+### 架构调整（原生智能体协作增强）
+- 协作基座改为 DSH 0.4 原生 `agent-team` / `subagent` / `subagent_fork` / `list_agents` / `send_message` / `wait_agent` / `interrupt_agent` / `team_task_*`；角色卡编译为 `role-<id>` 原生 Agent Preset。
+- 移除插件自管的团队开关（`/mode` 路由与输入框 chip）、`team_comm`、`team_task`、`team_role(mode)`、`team_spawn` 的 dispatch/prune/wait 旧 action，以及 custom `/prune` 路由和自动回收定时器。
+- `team_spawn` 收窄为按角色卡委派子代理的薄封装：调用原生 `subagents.startActivation`，保留 role/model/reasoningEffort/maxTokens 默认值、工具面 preset、plan 切片、brief lint；不再走一次性审批。
+- `team_review` 的读写门禁改为读取原生 `agentTeams.isEnabled` 与 `subagents.rootOf`；`team_role` status 返回原生开关状态。
+- 设置页保留「团队角色」编辑器；移除输入框团队开关和 `HELP.modeChip`。
+- 删除 `lib/host-bridge.mjs`、`lib/teams-compat.mjs` 及对应测试；`team-core.patch.yml` 改为原生协作行 overlay，不再禁用原生子代理工具。
+- CLI `install` 改为启用（而非禁用）原生协作工具行，并补插 DSH 0.4 原生 `agent-team` / `tool-agent-team` / `ui-agent-team`。
+- 模型目录修复：客户端优先调用 `remote.models.catalog()` 并保留旧 `session.modelCatalog()` 回退。
+- 默认 profile 重新启用原生 `tool-subagent-control` / `tool-subagent-list-agents` / `tool-subagent` / `tool-subagent-fork` / `tool-agent-team`。
+
 ## 0.4.0 - 2026-12-17
 
 ### 更名

@@ -151,10 +151,15 @@ test("apply(): a disabled root MCP row still yields the tool-card MCP row and te
 	const effects = [];
 	const fake = {
 		agentTeams: {
+			isEnabled: () => false,
 			membership: () => ({ role: "lead" }),
 			listMembers: () => [], listTasks: () => [],
 			spawnTeammate: async (_agent, request) => { spawnCalls.push(request); return { id: "sess-1", name: request.name, role: "teammate", phase: "active" }; },
 			retireTeammate: async () => {}
+		},
+		subagents: {
+			rootOf: (agent) => agent,
+			startActivation: async (spec) => { spawnCalls.push(spec); const name = spec.name ?? "agent-1"; return { childId: "sess-" + name, name }; }
 		},
 		configEditor: {
 			entries: () => [{ options: { id: "mcp-sonar", name: "@deepseek-ai/dsh-mcp-client", config: { serverName: "cakewalk", command: "node", args: ["x.js"], secret: "drop" } }, disabled: false }]
@@ -204,7 +209,7 @@ test("apply(): a disabled root MCP row still yields the tool-card MCP row and te
 		assert.equal(spawnCalls[0].agentPreset, "role-tool-sonar");
 		assert.equal(spawnCalls[0].provider, "spawn");
 		assert.equal(spawnCalls[0].prompt[0].text, "hi\n\ndo");
-		assert.deepEqual([...tools.keys()].sort(), ["team_comm", "team_review", "team_role", "team_spawn", "team_task"], "only the 5 converged plugin tools are registered");
+		assert.deepEqual([...tools.keys()].sort(), ["team_review", "team_role", "team_spawn"], "only the 3 enhancement tools are registered");
 		assert.ok(skills.some((s) => s.name === "team-mcp-worker"));
 		assert.ok(sections.some((s) => s.name === "team:tool-workers"));
 		// v8: startup / refresh / spawn never toggle host MCP rows nor write an offload state file.

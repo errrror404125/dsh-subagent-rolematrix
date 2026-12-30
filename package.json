@@ -1,7 +1,7 @@
 {
   "name": "dsh-subagent-rolematrix",
-  "version": "0.4.0",
-  "description": "Lightweight role cards and team workflow for DSH agent-team: role-card settings editor, 5 action tools (role/spawn/review/comm/task), subagent tool trimming, brief lint, plan slicing, layered review gates and compact cache-friendly prompts. Tool-card MCP workers are only for mechanical, high-volume, repetitive, low-difficulty MCP work (batch tasks / long lists / large-schema batch processing); do not use them for Blender visual iteration, MATLAB small schemas or ordinary interaction. Main-session MCP is managed by the lazy-loading MCP (mcp-lazy) plugin and is not disabled by this plugin. Runs on stock DSH 0.2.x via a runtime host-bridge (lib/host-bridge.mjs) that injects agentPreset/agentOptions into subagents; no patched host package required.",
+  "version": "0.5.0",
+  "description": "Role-card enhancement layer for DSH native agent collaboration: role-card settings editor, role-to-native-preset compilation, role-based team_spawn wrapper, team_role/team_spawn/team_review tools, subagent tool trimming, brief lint, plan slicing, review gates and compact cache-friendly prompts. Native subagent/agent-team tools, task board and the 智能体团队协作 switch are the base; this plugin only adds the role/quality layer. Tool-card MCP workers are only for mechanical, high-volume, repetitive, low-difficulty MCP work.",
   "type": "module",
   "license": "MIT",
   "author": "errrror404125",
@@ -54,7 +54,6 @@
     "lib/verdict-gate.mjs",
     "lib/prompt-profiles.mjs",
     "lib/traits.mjs",
-    "lib/host-bridge.mjs",
     "scripts/team.mjs",
     "model-allowlist.json",
     "cordis.patch.yml",

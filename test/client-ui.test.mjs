@@ -51,7 +51,7 @@ test("Tip component + HELP dictionary present with every required key", () => {
 		"promptToggle", "advanced", "delete", "save", "cancel", "kind", "mcpServer",
 		"refreshMcp", "lifecycle", "skills", "description", "tags", "provider", "model",
 		"effort", "costTier", "maxTokens", "fallback", "name", "nameEdit", "descEdit",
-		"modeChip", "sampleBadge", "kindBadge", "mcpWarning", "pickerClose", "toolsInherit", "toolToggle"
+		"sampleBadge", "kindBadge", "mcpWarning", "pickerClose", "toolsInherit", "toolToggle"
 	];
 	for (const key of required) {
 		assert.ok(new RegExp("(^|[\\s{])" + key + ":").test(helpBlock[1]), "HELP missing key: " + key);
@@ -131,14 +131,9 @@ test("repair r1: Tip measures the bubble and clamps inside the viewport", () => 
 	assert.match(client, /\.tr_tip_bubble\{[^}]*box-sizing:border-box/);
 });
 
-test("repair r1: TeamModeChip calls its effect before the conditional return; HELP keys are wired", () => {
-	const start = client.indexOf("function TeamModeChip");
-	const end = client.indexOf("function apply(ctx", start);
-	const chip = client.slice(start, end);
-	const effectAt = chip.indexOf("React.useEffect(");
-	const returnAt = chip.indexOf("if (scope === void 0) return null;");
-	assert.ok(effectAt > 0 && returnAt > 0 && effectAt < returnAt, "useEffect must precede the early return");
-	assert.match(chip, /HELP\.modeChip/);
+test("team switch comes from native collaboration UI; plugin mounts no chip and HELP keys stay wired", () => {
+	assert.equal(client.includes("function TeamModeChip"), false, "legacy TeamModeChip must be removed");
+	assert.equal(client.includes("conversation.input.right"), false, "plugin must not register a duplicate team toggle slot");
 	assert.match(client, /HELP\.pickerClose/);
 	assert.match(client, /h\(Tip, \{ text: HELP\.pickerClose \}/);
 	assert.match(client, /tr_menu_head/);
@@ -163,15 +158,18 @@ test("v2: team settings panel fields + scope.set writes + Tip coverage", () => {
 	assert.match(client, /function TeamSettingsPanel\(props\)/);
 	assert.match(client, /exports\.TeamSettingsPanel = TeamSettingsPanel/);
 	for (const needle of [
-		"成员上限", "自动回收", "挂机阈值(分)", "检查间隔(分)", "提示词档位",
+		"提示词档位",
 		"覆盖 protocol", "覆盖 entry", "精简（默认）", "标准（旧全文）", "极简", "自定义"
 	]) {
 		assert.ok(client.includes(needle), "settings panel missing label: " + needle);
 	}
 	// 全部经 scope.set 落盘（成员上限/两个分钟数/开关/档位/overrides）。
 	assert.match(client, /const commit = async \(key, val\)[\s\S]{0,120}scope\.set\(key, val\)/);
-	for (const key of ["maxMembers", "autoPrune", "autoPruneIdleMinutes", "autoPruneIntervalMinutes", "promptProfile", "promptOverrides"]) {
+	for (const key of ["promptProfile", "promptOverrides"]) {
 		assert.ok(client.includes('"' + key + '"'), "settings panel never writes key: " + key);
+	}
+	for (const dead of ["maxMembers", "autoPrune", "autoPruneIdleMinutes", "autoPruneIntervalMinutes", "成员上限", "挂机阈值", "检查间隔"]) {
+		assert.equal(client.includes(dead), false, "legacy team limit control must be gone: " + dead);
 	}
 	// custom 档位才显示覆盖文本框；离开 custom 清理残留覆盖。
 	assert.match(client, /profile === "custom"\s*\?\s*h\("div"/);
@@ -180,20 +178,16 @@ test("v2: team settings panel fields + scope.set writes + Tip coverage", () => {
 	const panelStart = client.indexOf("function TeamSettingsPanel");
 	const panelEnd = client.indexOf("function RolesSection", panelStart);
 	const panel = client.slice(panelStart, panelEnd);
-	assert.equal((panel.match(/h\(Tip, \{ text: HELP\./g) ?? []).length >= 7, true, "settings controls must be Tip-wrapped");
+	assert.equal((panel.match(/h\(Tip, \{ text: HELP\./g) ?? []).length >= 3, true, "settings controls must be Tip-wrapped");
 	// 面板挂进 RolesSection，带展开开关。
 	assert.match(client, /h\(TeamSettingsPanel, \{ scope, value, readOnly, setError \}\)/);
 	assert.match(client, /团队设置/);
 	assert.match(client, /settingsOpen/);
-	// 数值 clamp 与服务端 schema 一致：1..32 / 0..1440 / 0..240。
-	assert.match(client, /commitNumber\("maxMembers", 1, 32, 16\)/);
-	assert.match(client, /commitNumber\("autoPruneIdleMinutes", 0, 1440, 30\)/);
-	assert.match(client, /commitNumber\("autoPruneIntervalMinutes", 0, 240, 10\)/);
+	assert.equal(client.includes("commitNumber"), false, "legacy clamp controls removed");
 });
 
 test("v2: trait library fetch + dropdown insert wired (free text kept)", () => {
 	assert.match(client, /const TRAITS_ROUTE = "\/dsh-subagent-rolematrix\/traits"/);
-	assert.match(client, /const MODE_ROUTE = "\/dsh-subagent-rolematrix\/mode"/);
 	assert.match(client, /fetch\(TRAITS_ROUTE, \{ headers: \{ accept: "application\/json" \} \}\)/);
 	// 后端有效 traits 覆盖内嵌库。
 	assert.match(client, /Array\.isArray\(value\?\.groups\) \? value\.groups : FALLBACK_GROUPS\.slice\(\), list: value\.traits/);
@@ -307,11 +301,10 @@ test("v3: Tip bubble carries inline position:fixed/z-index (survives missing CSS
 
 /* ---------------- UI repair r1 (task-10) ---------------- */
 
-test("r1: idle/interval inputs disabled when autoPrune is off", () => {
-	const disabledCount = (client.match(/disabled: readOnly \|\| value\.autoPrune === false/g) ?? []).length;
-	assert.equal(disabledCount, 2, "idle + interval inputs must both disable when autoPrune is false");
-	// 成员上限/开关/档位不受 autoPrune 影响。
-	assert.doesNotMatch(client, /maxMembers: e\.target\.value[\s\S]{0,200}autoPrune === false/);
+test("r1: legacy autoPrune/limit controls removed from the role settings page", () => {
+	assert.equal(client.includes("value.autoPrune === false"), false);
+	assert.equal(client.includes("commitNumber"), false);
+	assert.match(client, /function TeamSettingsPanel\(props\)/);
 });
 
 test("r1: clampInt falls back on empty/blank input (behavioral)", () => {
@@ -484,7 +477,7 @@ test("T4 search: clear button resets query; empty state shows 无匹配角色卡
 test("v2: HELP dictionary carries the new v2 keys", () => {
 	const helpBlock = client.match(/const HELP = \{([\s\S]*?)\n\t\t\};/);
 	assert.ok(helpBlock !== null);
-	for (const key of ["insertTrait", "settingsToggle", "maxMembers", "autoPrune", "idleMinutes", "intervalMinutes", "promptProfile", "promptOverride"]) {
+	for (const key of ["insertTrait", "settingsToggle", "promptProfile", "promptOverride"]) {
 		assert.ok(new RegExp("(^|[\\s{])" + key + ":").test(helpBlock[1]), "HELP missing v2 key: " + key);
 	}
 });

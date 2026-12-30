@@ -7,7 +7,9 @@ const source = readFileSync(new URL("../lib/index.js", import.meta.url), "utf8")
 function executeTool(name, deps, args, exec = {}) {
  const part = source.slice(source.indexOf('name: "' + name + '"'));
  const body = part.slice(part.indexOf("async execute("), part.indexOf(String.fromCharCode(10,9) + "};"));
- const sandbox = Object.prototype.hasOwnProperty.call(deps, "teamsService") ? deps : { teamsService: () => deps.ctx?.agentTeams, ...deps };
+ const membership = deps.ctx?.agentTeams?.membership?.();
+ const facts = { membership, role: membership?.role, callerRole: membership?.role, callerSessionId: exec?.agent?.id, callerParentSession: exec?.agent?.session?.header?.parentSession, leadSessionId: membership?.root?.id ?? "root", ownSwitchOn: true, leadSwitchOn: true, serviceAvailable: true };
+ const sandbox = { ...deps, gateFacts: () => facts, membershipFor: () => membership, teamOnFor: () => true, agentTeamsService: () => deps.ctx?.agentTeams };
  return vm.runInNewContext("({" + body + "})", sandbox).execute(args, exec);
 }
 const exec = {agent:{id:"child",session:{header:{id:"child",parentSession:"root"}}}};

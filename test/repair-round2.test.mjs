@@ -9,7 +9,11 @@ const source = readFileSync(new URL("../lib/index.js", import.meta.url), "utf8")
 function executeTool(name, deps, args, exec = {}) {
  const part = source.slice(source.indexOf('name: "' + name + '"'));
  const body = part.slice(part.indexOf("async execute("), part.indexOf(String.fromCharCode(10,9) + "};"));
- const sandbox = Object.prototype.hasOwnProperty.call(deps, "teamsService") ? deps : { teamsService: () => deps.ctx?.agentTeams, ...deps };
+ const membership = typeof deps.ctx?.agentTeams?.membership === "function" ? deps.ctx.agentTeams.membership() : undefined;
+ const on = deps.isSessionOn ? deps.isSessionOn() === true : false;
+ const serviceAvailable = typeof deps.ctx?.agentTeams?.membership === "function";
+ const facts = { membership, role: membership?.role, callerRole: membership?.role, callerSessionId: exec?.agent?.id, callerParentSession: exec?.agent?.session?.header?.parentSession, leadSessionId: membership?.root?.id ?? "root", ownSwitchOn: on, leadSwitchOn: on, serviceAvailable };
+ const sandbox = { ...deps, gateFacts: () => facts, membershipFor: () => membership, teamOnFor: () => on, agentTeamsService: () => (serviceAvailable ? deps.ctx.agentTeams : undefined) };
  return vm.runInNewContext("({" + body + "})", sandbox).execute(args, exec);
 }
 const noop = () => {};

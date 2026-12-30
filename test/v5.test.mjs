@@ -53,6 +53,7 @@ async function withPlugin(options, fn) {
 	const members = [{ name: "lead", id: "lead-1", role: "lead", phase: "active", status: "inactive" }];
 	const fake = {
 		agentTeams: {
+			isEnabled: () => true,
 			membership: () => ({ role: options.membershipRole ?? "lead", root: { id: "lead-1" } }),
 			listMembers: () => members,
 			listTasks: () => tasks,
@@ -78,6 +79,14 @@ async function withPlugin(options, fn) {
 				else if (request.action === "delete") task.status = "deleted";
 				task.revision += 1;
 				return { ...task };
+			}
+		},
+		subagents: {
+			rootOf: (agent) => agent,
+			startActivation: async (spec) => {
+				spawned.push(spec);
+				const name = spec.name ?? "agent-1";
+				return { childId: "sess-" + name, name };
 			}
 		},
 		agents: { list: () => [] },
@@ -494,8 +503,8 @@ test("team_spawn plan args: pair validation and missing file/section fail with z
 	});
 });
 
-test("team_spawn spawn/dispatch with plan slice: only the chosen section is injected, metadata returned", async () => {
-	await withPlugin({}, async ({ tools, dir, spawned, tasks }) => {
+test("team_spawn with plan slice: only the chosen section is injected, metadata returned", async () => {
+	await withPlugin({}, async ({ tools, dir, spawned }) => {
 		const file = join(dir, "PLAN.md");
 		writeFileSync(file, PLAN, "utf8");
 		const spawn = tools.get("team_spawn");
@@ -518,22 +527,11 @@ test("team_spawn spawn/dispatch with plan slice: only the chosen section is inje
 		assert.ok(injected.startsWith("EXEC-PROMPT\n\n" + GOOD_BRIEF + "\n\n[Plan slice "));
 		assert.equal(r.brief.chars, GOOD_BRIEF.length, "brief lint covers the lead's brief, not the plan slice");
 
-		// dispatch with a bad plan pair: no task may be created.
-		const callsBefore = tasks.length;
+		// removed dispatch action: no spawn or task side effect, and points at native team_task_create.
 		const badDispatch = await spawn.execute({ action: "dispatch", role_id: "exec", subject: "S", description: "D", prompt: GOOD_BRIEF, plan_section: "实现" }, exec);
 		assert.equal(badDispatch.ok, false);
-		assert.match(badDispatch.error, /成对/);
-		assert.equal(tasks.length, callsBefore, "no task created on bad plan args");
-		assert.equal(spawned.length, 1, "no spawn attempted on bad plan args");
-
-		// dispatch with a valid plan: task + spawn, brief + plan metadata kept.
-		const d = await spawn.execute({ action: "dispatch", role_id: "exec", subject: "S", description: "D", prompt: GOOD_BRIEF, plan_path: file, plan_section: "验收" }, exec);
-		assert.equal(d.ok, true, JSON.stringify(d));
-		assert.ok(d.taskId);
-		assert.ok(d.brief && typeof d.brief.chars === "number");
-		assert.equal(d.plan.section, "验收");
-		assert.equal(spawned[1].prompt[0].text.includes("验收内容"), true);
-		assert.equal(spawned[1].prompt[0].text.includes("实现主内容"), false);
+		assert.match(badDispatch.error, /旧 action 已移除/);
+		assert.equal(spawned.length, 1, "no spawn attempted for removed dispatch action");
 	});
 });
 
