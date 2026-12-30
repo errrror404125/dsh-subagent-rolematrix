@@ -3,6 +3,18 @@
 本文件记录 `dsh-subagent-rolematrix` 的重要变更。格式参考 Keep a Changelog，版本号遵循 SemVer。
 本项目为个人自用项目，仅在 0.4.0 起整理公开发布，不编造更早的版本记录。
 
+## 0.6.0 - 2026-12-31
+
+> 定位变更：自 0.6.0 起，本项目已由独立团队插件改组为 **DSH 原生智能体协作与原生 MCP 的增强插件（enhancement plugin）**——不再自带团队、通信、任务板、工具子代理或 MCP worker，也不接管原生 MCP；原生协作与原生 MCP 是基座，本插件只加角色卡与质量增强层（角色卡编辑器、`role-<id>` Agent Preset 编译、工具面裁剪、brief lint、plan 切片、评审门禁与分层提示词）。
+
+### 原生 MCP 动态加载与工具子代理清理
+- 移除插件内工具子代理（`kind: "tool"` 工具卡）、`role.mcp` / `role.skills` worker 字段、`TOOL_WORKER_ALLOWLIST` / `allowToolSubagents`、MCP worker guard、`team-mcp-worker` skill 及 `/dsh-subagent-rolematrix/mcp` 路由。
+- 删除 `lib/tool-cards.mjs`、`lib/mcp-servers.mjs`；插件不再生成 MCP 行或检测主机 MCP，也不再暴露 `cakewalk` / `matlab` 旧角色工具键；旧配置中的 `kind` / `mcp` / `skills` 字段兼容忽略。
+- 原生 MCP 统一走 profile 中的 `@deepseek-ai/dsh-mcp-client` 条目并设置 `toolLoading: on-demand`（`mcp__<serverName>__load_tools` 按需加载）；移除 profile 遗留的 `preset-mcp-sonar` / `preset-mcp-matlab` 与 `tool-mcp-sonar` / `tool-mcp-matlab` 工具子代理行。
+- 设置页移除工具卡选择、MCP 绑定/刷新、worker 技能与相关提示；保留「团队角色」普通角色卡编辑、模型/思考强度下拉与工具裁剪。
+- 插件仅保留原生协作增强层：角色卡/设置页、`role-<id>` preset 编译、`team_role` / `team_spawn` / `team_review`、brief lint、plan 切片、工具面裁剪与评审门禁。
+- 修复 `teamDirectiveMessage` 对 null 的兜底与 pre-step 指令 null 早退。
+
 ## 0.5.0 - 2026-12-30
 
 ### 架构调整（原生智能体协作增强）

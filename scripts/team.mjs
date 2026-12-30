@@ -125,6 +125,11 @@ async function cmdVerify() {
     const r = run(process.execPath, ["--check", abs]);
     add(`syntax:${f}`, r.code === 0 ? "pass" : "fail", r.code === 0 ? "" : tail(r.stderr || r.error));
   }
+  // Retired worker backend: tool-card MCP workers were removed; these modules must stay gone.
+  for (const f of ["lib/mcp-servers.mjs", "lib/tool-cards.mjs"]) {
+    const gone = !fs.existsSync(path.join(ROOT, f));
+    add(`retired:${f}`, gone ? "pass" : "fail", gone ? "removed" : "must stay removed (tool-card/MCP-worker backend)");
+  }
 
   // 2. unit tests (exclude cli.test.mjs to avoid recursion)
   if (process.env.DSH_TEAM_CLI_VERIFY === "1") {
@@ -204,10 +209,11 @@ async function cmdVerify() {
       ];
       const missing = required.filter((x) => !paths.includes(x));
       const bak = paths.filter((x) => x.endsWith(".bak") || /\.bak[-.]/.test(x));
+      const retired = ["lib/mcp-servers.mjs", "lib/tool-cards.mjs"].filter((x) => paths.includes(x));
       add(
         "npm-pack",
-        missing.length === 0 && bak.length === 0 ? "pass" : "fail",
-        `${paths.length} files; missing=[${missing.join(",")}]; bak=[${bak.join(",")}]`,
+        missing.length === 0 && bak.length === 0 && retired.length === 0 ? "pass" : "fail",
+        `${paths.length} files; missing=[${missing.join(",")}]; bak=[${bak.join(",")}]; retired=[${retired.join(",")}]`,
       );
     }
   }
@@ -250,6 +256,11 @@ async function cmdDoctor() {
   for (const f of files) {
     const ok = fs.existsSync(path.join(ROOT, f));
     add(`file:${f}`, ok ? "pass" : "fail", ok ? "" : "missing");
+  }
+  // Retired worker backend modules (tool-card MCP workers) must not reappear in the package tree.
+  for (const f of ["lib/mcp-servers.mjs", "lib/tool-cards.mjs"]) {
+    const gone = !fs.existsSync(path.join(ROOT, f));
+    add(`retired:${f}`, gone ? "pass" : "fail", gone ? "removed" : "must stay removed (tool-card/MCP-worker backend)");
   }
 
   // package.json required items
@@ -957,7 +968,7 @@ function help() {
   console.log(`dsh-subagent-rolematrix CLI
 Usage: node scripts/team.mjs <command> [options]
 Commands:
-  verify   syntax checks, unit tests (excludes cli.test.mjs), package.json parse, npm pack --dry-run, lib import
+  verify   syntax checks, retired worker-backend modules absent, unit tests (excludes cli.test.mjs), package.json parse, npm pack --dry-run, lib import
   doctor   environment checks incl. active roles file validation (--strict treats WARN as failure)
   traits   list built-in prompt trait library
   prompts  prompt profile character counts and savings vs standard

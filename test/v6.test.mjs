@@ -7,7 +7,8 @@ import * as backend from "../lib/index.js";
 
 const ROLES = {
 	exec: { name: "Exec", enabled: true, provider: "deepseek-official", model: "deepseek-flash", reasoningEffort: "low", maxTokens: 8000, description: "执行者", prompt: "EXEC-PROMPT", tags: { implementation: 4 }, tools: { read: true, write: true } },
-	toolcard: { name: "Tool", kind: "tool", enabled: true, provider: "deepseek-official", model: "deepseek-flash", reasoningEffort: "low", maxTokens: 8000, description: "工具卡", mcp: { serverName: "cakewalk" } }
+	// Old settings shape: kind/mcp are legacy and ignored, so this is a plain untrimmed card.
+	toolcard: { name: "Tool", kind: "tool", enabled: true, provider: "deepseek-official", model: "deepseek-flash", reasoningEffort: "low", maxTokens: 8000, description: "旧工具卡", mcp: { serverName: "cakewalk" } }
 };
 
 async function withPlugin(options = {}, fn) {
@@ -79,11 +80,13 @@ test("team_spawn calls native subagents.startActivation with preset, provider fo
 		assert.equal(calls.approval, 0);
 		assert.equal(calls.legacySpawn, 0);
 
+		// Legacy tool-card settings no longer imply a preset: no tools map -> no agentPreset.
 		const r2 = await spawn.execute({ role_id: "toolcard", prompt: "mechanical batch", context: "fresh" }, { agent: leadAgent });
 		assert.equal(r2.ok, true, JSON.stringify(r2));
 		assert.equal(spawned[1].provider, "spawn");
 		assert.equal(typeof spawned[1].signal?.aborted, "boolean");
-		assert.equal(spawned[1].agentPreset, "role-toolcard");
+		assert.equal(spawned[1].agentPreset, undefined, "legacy kind=tool must not force a role preset");
+		assert.equal(r2.agentPreset, null);
 	});
 });
 

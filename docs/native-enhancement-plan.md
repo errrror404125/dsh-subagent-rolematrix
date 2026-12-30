@@ -1,6 +1,9 @@
-# dsh-subagent-rolematrix 原生功能增强改造计划
+# dsh-subagent-rolematrix 原生功能增强改造计划（历史计划归档）
 
-状态：待评审（仅计划，尚未实施代码改造）
+状态：**已实施**——0.5.0 切换到 DSH 原生协作基座并收敛重复工具，0.6.0 完成工具子代理与 MCP worker 清理、改组为原生增强插件。本文件是 2026-12-30 的改造计划与决策记录，下文阶段与文件清单均为当时快照，不再逐条维护；现行定位与行为以 [README](../README.md) 和 [CHANGELOG](../CHANGELOG.md) 的 0.6.0 条目为准。
+
+后续变化（0.6.0）：计划中列为「保留」的 `lib/mcp-servers.mjs` 与工具子代理（工具卡、MCP worker、`team-mcp-worker` skill）已进一步删除；插件不再生成 MCP 行或检测宿主 MCP，原生 MCP 统一由 profile 的 `@deepseek-ai/dsh-mcp-client` 配置 `toolLoading: on-demand` 承担。
+
 日期：2026-12-30
 
 ## 1. 结论
@@ -25,7 +28,7 @@ DSH 0.4 的原生智能体协作已覆盖插件的委派、通信、任务板、
 
 ### 独有增强（保留）
 - 角色卡设置页与元数据：`enabled`、`kind`、`costTier`、`tags`、能力维度、`lifecycle`、`fallback`、`suggest`。
-- 角色工具面裁剪 + `team-mcp-worker` skill + MCP worker 卡（编译为原生 preset 的插件行）。
+- 角色工具面裁剪（0.6.0 起仅保留普通角色卡的工具面裁剪；当时列出的 `team-mcp-worker` skill 与 MCP worker 卡已于 0.6.0 移除）。
 - `brief lint`、`plan_path`+`plan_section` 切片注入。
 - `team_review`：`self`/`auto`/`llm` 门禁、评审台账、`visual`/`hard`/`fallback`/`diagnose`。
 - 提示词分层（compact/standard/minimal/custom）、M0/M1/M2 分级与 `team-workflow` skill。

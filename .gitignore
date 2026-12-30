@@ -21,6 +21,7 @@ pnpm-debug.log*
 *.key
 
 # 打包产物
+build/
 *.tgz
 
 # 本机数据（角色卡、会话、spawn 映射等不应入库）

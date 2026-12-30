@@ -5,7 +5,7 @@
 ## 提交 Issue
 
 - 先搜索已有 issue，避免重复。
-- Bug 请使用 [Bug report](.github/ISSUE_TEMPLATE/bug_report.yml) 模板，尽量提供：插件版本、DSH 版本（是否为 stock 0.2.x）、Node.js 版本与操作系统、最小复现步骤、脱敏后的日志或命令输出（例如 `node scripts/team.mjs doctor --json`、`team_role({action:"status"})` 中的 `host.presetBridge`）。
+- Bug 请使用 [Bug report](.github/ISSUE_TEMPLATE/bug_report.yml) 模板，尽量提供：插件版本（当前 0.6.x 为原生增强插件）、DSH 版本（0.4.x+，含 profile）、Node.js 版本与操作系统、最小复现步骤、脱敏后的日志或命令输出（例如 `node scripts/team.mjs doctor --json`、`team_role({action:"status"})` 中的 `host` / `scope`）。
 - 功能建议请使用 [Feature request](.github/ISSUE_TEMPLATE/feature_request.yml) 模板，说明使用场景和预期行为。
 - **提交前务必删除 API key、token、cookie、私人提示词、真实本机用户名/路径等敏感信息。**
 - 安全问题不要开公开 issue，请按 [SECURITY.md](SECURITY.md) 私下报告。

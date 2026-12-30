@@ -28,8 +28,9 @@
 
 ## 任务板（M2 / 需要协作时）
 
-- 用 `team_spawn({action:"dispatch",...})` 建任务板任务并委派；不需要多人协作的 M1 也可直接 `team_spawn({action:"spawn",...})`，不必先建任务板。
-- 任务书正文仍按上面四段书写。提交前 `team_task_update` claim，完成后再 complete。
+- 任务板走 DSH 原生工具：先用原生 `team_task_create` 建任务，再由 `team_spawn({action:"spawn",...})`（按角色卡委派）或原生 `subagent` / `subagent_fork` 委派；不需要多人协作的 M1 可直接 `team_spawn({action:"spawn",...})`，不必先建任务板。
+- 任务书正文仍按上面四段书写。任务板状态用原生 `team_task_update` 维护：先 claim，完成后再 complete。
+- `team_spawn` 只保留 `action:"spawn"`（默认），旧 `dispatch` / `wait` / `prune` action 已在 0.5.0 移除：等待用原生 `wait_agent`，通信与成员查询用原生 `send_message` / `list_agents` / `interrupt_agent`。
 
 ## 兼容：结构化 TaskBrief / ResultPacket（可选）
 

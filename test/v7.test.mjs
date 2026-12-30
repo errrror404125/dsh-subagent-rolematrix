@@ -52,13 +52,18 @@ async function withPlugin(fn) {
 	}
 }
 
-test("legacy team_comm/team_task tools and custom mode/prune routes are gone", async () => {
+test("legacy team_comm/team_task tools and custom mode/prune/mcp routes are gone", async () => {
 	await withPlugin(async ({ tools, routes }) => {
 		assert.equal(tools.has("team_comm"), false);
 		assert.equal(tools.has("team_task"), false);
 		assert.equal(routes.has("/dsh-subagent-rolematrix/mode"), false);
 		assert.equal(routes.has("/dsh-subagent-rolematrix/prune"), false);
+		assert.equal(routes.has("/dsh-subagent-rolematrix/mcp"), false, "MCP discovery route removed with tool cards");
 		assert.equal(routes.has(backend.TRAITS_ROUTE), true);
+		assert.equal("MCP_ROUTE" in backend, false);
+		for (const key of ["TOOL_WORKER_ALLOWLIST", "isToolCard", "roleCardWorkerDenial"]) {
+			assert.equal(key in backend, false, key + " must be gone");
+		}
 	});
 });
 

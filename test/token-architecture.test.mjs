@@ -7,7 +7,6 @@ import * as backend from "../lib/index.js";
 import {
 	TEAM_WORKFLOW_SKILL, TEAM_PROTOCOL_COMPACT, TEAM_ENTRY_COMPACT, TEAM_PROTOCOL_MINIMAL, TEAM_ENTRY_MINIMAL
 } from "../lib/prompt-profiles.mjs";
-import { TEAM_MCP_WORKER_SKILL } from "../lib/tool-cards.mjs";
 
 const ROLES = {
 	exec: { name: "Exec", enabled: true, provider: "deepseek-official", model: "deepseek-flash", reasoningEffort: "low", maxTokens: 8000, description: "执行者说明", prompt: "EXEC-PROMPT", tags: { implementation: 4 } },
@@ -76,8 +75,8 @@ test("registers only the 3 enhancement tools; native collaboration owns comm/tas
 		for (const gone of ["team_comm", "team_task"]) assert.equal(tools.has(gone), false);
 		for (const s of skills) assert.equal(typeof s.content, "string");
 		assert.ok(skills.some((s) => s.name === "team-workflow"));
-		assert.ok(skills.some((s) => s.name === "team-mcp-worker"));
-		assert.ok(TEAM_WORKFLOW_SKILL.content.length > 0 && TEAM_MCP_WORKER_SKILL.content.length > 0);
+		assert.deepEqual(skills.map((s) => s.name), ["team-workflow"], "only the workflow skill is registered");
+		assert.ok(TEAM_WORKFLOW_SKILL.content.length > 0);
 	});
 });
 

@@ -1,9 +1,9 @@
 /**
  * UI spec v1 — static checks on lib/client.js (no browser, no deps, <2s).
  * Reads the bundle source and asserts the contract literals from
- * docs/impl-spec-ui-v1.md: TOOL_KEYS parity with the server, Tip/HELP,
- * MCP route, kind/mcp/lifecycle/skills fields, isTrim semantics,
- * restoreSamples, Tip-wrapped controls (no leftover title=), CSS classes.
+ * current spec: local-only TOOL_KEYS subset (no tool-card / MCP worker UI), Tip/HELP,
+ * isTrim semantics, restoreSamples (agent cards only), Tip-wrapped controls (no leftover title=),
+ * CSS classes.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -18,17 +18,21 @@ const server = readFileSync(join(root, "lib", "index.js"), "utf8");
 const parseKeys = (literal) =>
 	literal.split(",").map((s) => s.trim().replace(/^["']|["']$/g, "")).filter((s) => s !== "");
 
-test("client TOOL_KEYS literal equals server TOOL_KEYS", () => {
+test("client TOOL_KEYS literal equals the local (non-MCP) server TOOL_KEYS", () => {
 	const cm = client.match(/const TOOL_KEYS = \[([^\]]*)\]/);
 	const sm = server.match(/export const TOOL_KEYS = Object\.freeze\(\[([\s\S]*?)\]\)/);
 	assert.ok(cm !== null, "client TOOL_KEYS literal not found");
 	assert.ok(sm !== null, "server TOOL_KEYS literal not found");
-	assert.deepEqual(parseKeys(cm[1]), parseKeys(sm[1]));
+	// 工具卡与 MCP worker 已移除：客户端只保留本地工具开关，服务端 MCP 工具键不再下发到 UI。
+	const remote = ["cakewalk", "matlab"];
+	assert.deepEqual(parseKeys(cm[1]), parseKeys(sm[1]).filter((k) => !remote.includes(k)));
+	assert.deepEqual(parseKeys(cm[1]), ["read", "readImage", "write", "edit", "applyPatch", "search", "pwsh", "bash"]);
 });
 
-test("LOCAL_TOOL_KEYS drops cakewalk/matlab and allowedKeys switches by kind", () => {
-	assert.match(client, /const LOCAL_TOOL_KEYS = TOOL_KEYS\.filter\(\(k\) => k !== "cakewalk" && k !== "matlab"\)/);
-	assert.match(client, /const allowedKeys = \(kind\) => \(kind === "tool" \? LOCAL_TOOL_KEYS : TOOL_KEYS\)/);
+test("tool-card helpers and cakewalk/matlab toggles are removed from the client", () => {
+	for (const dead of ["LOCAL_TOOL_KEYS", "allowedKeys", "TOOL_DEFAULTS", "cakewalk", "matlab"]) {
+		assert.equal(client.includes(dead), false, "removed helper/toggle still present: " + dead);
+	}
 });
 
 test("isTrim treats any plain object (including {}) as trimmed", () => {
@@ -48,56 +52,61 @@ test("Tip component + HELP dictionary present with every required key", () => {
 	assert.ok(helpBlock !== null, "HELP dictionary not found");
 	const required = [
 		"newCard", "restoreSamples", "enable", "toolsBadge", "modelPicker", "effortPicker",
-		"promptToggle", "advanced", "delete", "save", "cancel", "kind", "mcpServer",
-		"refreshMcp", "lifecycle", "skills", "description", "tags", "provider", "model",
-		"effort", "costTier", "maxTokens", "fallback", "name", "nameEdit", "descEdit",
-		"sampleBadge", "kindBadge", "mcpWarning", "pickerClose", "toolsInherit", "toolToggle"
+		"promptToggle", "advanced", "delete", "save", "cancel", "description", "tags", "provider",
+		"model", "effort", "costTier", "maxTokens", "fallback", "name", "nameEdit", "descEdit",
+		"sampleBadge", "pickerClose", "toolsInherit", "toolToggle"
 	];
 	for (const key of required) {
 		assert.ok(new RegExp("(^|[\\s{])" + key + ":").test(helpBlock[1]), "HELP missing key: " + key);
 	}
+	// 工具卡 / MCP worker 的 HELP 词条已随功能移除。
+	for (const gone of ["kind", "mcpServer", "refreshMcp", "lifecycle", "skills", "kindBadge", "mcpWarning"]) {
+		assert.equal(new RegExp("(^|[\\s{])" + gone + ":").test(helpBlock[1]), false, "removed HELP key still present: " + gone);
+	}
 });
 
-test("MCP route + state + refresh wired", () => {
-	assert.match(client, /const MCP_ROUTE = "\/dsh-subagent-rolematrix\/mcp"/);
+test("package identity kept; MCP route, state and refresh removed", () => {
 	// 更名契约（task-43）：ModuleLoader id / NS / cssId 都用新包名。
 	assert.match(client, /id: "dsh-subagent-rolematrix"/);
 	assert.match(client, /const NS = "dsh-subagent-rolematrix"/);
 	assert.match(client, /const cssId = "dsh-subagent-rolematrix-css"/);
-	assert.match(client, /loading: true, error: null, servers: \[\]/);
-	assert.match(client, /reloadMcp/);
-	assert.match(client, /未检测到已安装的 MCP server：在 profile 的 cordis\.patch\.yml 添加 @deepseek-ai\/dsh-mcp-client 后点刷新/);
+	for (const dead of ["MCP_ROUTE", "/mcp", "reloadMcp", "setMcp", "未检测到已安装的 MCP server", "正在检测已安装的 MCP 服务器"]) {
+		assert.equal(client.includes(dead), false, "MCP UI/request still present: " + dead);
+	}
 });
 
-test("kind / mcp / lifecycle / skills fields in editor and save payload", () => {
-	assert.match(client, /卡片类型/);
-	assert.match(client, /普通角色/);
-	assert.match(client, /工具子代理/);
-	assert.match(client, /— 选择 MCP 服务器 —/);
-	assert.match(client, /单任务（空闲即可回收）/);
-	assert.match(client, /可复用（槽位紧张时回收）/);
-	assert.match(client, /常驻（不自动回收）/);
-	assert.match(client, /额外 skills/);
-	assert.match(client, /team-mcp-worker/);
-	// save payload: tool requires serverName, agent omits mcp/skills, sample preserved
-	assert.match(client, /工具子代理必须选择一个 MCP 服务器/);
-	assert.match(client, /role\.mcp = \{ serverName \}/);
+test("tool-card editor fields and payload removed; agent save keeps tools + sample flags", () => {
+	for (const dead of [
+		"卡片类型", "普通角色", "工具子代理", "选择 MCP 服务器", "额外 skills", "team-mcp-worker",
+		"单任务（空闲即可回收）", "可复用（槽位紧张时回收）", "常驻（不自动回收）",
+		"工具子代理必须选择一个 MCP 服务器", "role.mcp = { serverName }", 'kind: "agent"', "role.lifecycle", "role.skills"
+	]) {
+		assert.equal(client.includes(dead), false, "removed tool-card UI/payload still present: " + dead);
+	}
+	// save payload：普通角色工具裁剪只存 TOOL_KEYS 的 true 键；sample / aestheticJudge 原样保留。
 	assert.match(client, /existing\?\.sample === true\) role\.sample = true/);
 	assert.match(client, /existing\?\.aestheticJudge === true\) role\.aestheticJudge = true/);
-	assert.match(client, /startNew[\s\S]{0,200}kind: "agent"/);
+	assert.match(client, /if \(draft\.tools !== null && typeof draft\.tools === "object"\) \{[\s\S]{0,220}?for \(const key of TOOL_KEYS\) if \(draft\.tools\[key\] === true\) kept\[key\] = true;/);
+	assert.match(client, /const startEdit = \(id\) => \{[\s\S]{0,900}?tools: isTrim\(role\) \? \{ \.\.\.role\.tools \} : null/);
+	assert.doesNotMatch(client, /kind === "tool"|roleKind|draftKind/);
 });
 
-test("restoreSamples builds the two sample cards + tool sample, never overwrites", () => {
+test("restoreSamples builds only the two agent sample cards, never overwrites", () => {
 	assert.match(client, /const restoreSamples = async \(\)/);
 	assert.match(client, /恢复示例卡/);
 	assert.match(client, /example-executor/);
 	assert.match(client, /example-reviewer/);
-	assert.match(client, /example-tool-/);
+	assert.equal(client.includes("example-tool-"), false, "tool sample cards must be gone");
+	assert.equal(client.includes("示例·工具子代理"), false, "tool sample card label must be gone");
 	assert.match(client, /示例·执行者/);
 	assert.match(client, /示例·评审者/);
 	assert.match(client, /模型目录加载中/);
 	assert.match(client, /示例卡已存在/);
 	assert.match(client, /已恢复 " \+ added \+ " 张示例卡/);
+	// 只补缺失 id：两个示例块都在 existence guard 里，且不再遍历 MCP servers。
+	assert.match(client, /if \(next\["example-executor"\] === void 0\)/);
+	assert.match(client, /if \(next\["example-reviewer"\] === void 0\)/);
+	assert.equal(client.includes("mcp.servers"), false, "restoreSamples must not scan MCP servers");
 });
 
 test("no leftover title attributes on controls (Tip wrappers instead)", () => {
@@ -105,20 +114,24 @@ test("no leftover title attributes on controls (Tip wrappers instead)", () => {
 	assert.ok(client.includes("h(Tip, { text: HELP."), "Tip wrappers not used");
 });
 
-test("CSS classes appended for tooltip / badges / chips", () => {
-	for (const cls of [".tr_tip_wrap", ".tr_tip_bubble", ".tr_kind", ".tr_mcp", ".tr_chip.sample", ".tr_chip.warn", ".tr_hint"]) {
+test("CSS classes appended for tooltip / sample chip; removed MCP/kind classes are gone", () => {
+	for (const cls of [".tr_tip_wrap", ".tr_tip_bubble", ".tr_chip.sample", ".tr_tools", ".tr_toolgrid"]) {
 		assert.ok(client.includes('"' + cls + "{") || client.includes(cls), "missing CSS for " + cls);
+	}
+	for (const dead of [".tr_kind", ".tr_mcp", ".tr_chip.warn", ".tr_hint", ".tr_mcp_row"]) {
+		assert.equal(client.includes(dead), false, "removed CSS class still present: " + dead);
 	}
 	assert.match(client, /max-width:280px/);
 });
 
-test("repair r1: card meta row, wrapping header and allowedKeys-scoped tool count", () => {
-	assert.match(client, /const toolCount = isTrim\(role\) \? keys\.filter\(\(k\) => role\.tools\[k\] === true\)\.length : 0;/);
-	assert.doesNotMatch(client, /Object\.values\(role\.tools\)\.filter/, "tool count must not count legacy cakewalk/matlab keys");
+test("repair r1: card meta row, wrapping header and TOOL_KEYS-scoped tool count", () => {
+	assert.match(client, /const toolCount = isTrim\(role\) \? TOOL_KEYS\.filter\(\(k\) => role\.tools\[k\] === true\)\.length : 0;/);
+	assert.doesNotMatch(client, /Object\.values\(role\.tools\)\.filter/, "tool count must not count arbitrary legacy keys");
 	assert.match(client, /tr_card_top\{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap\}/);
 	assert.match(client, /\.tr_name\{[^}]*flex:1 1 auto;min-width:110px/);
 	assert.match(client, /className: "tr_chips tr_card_meta"/);
-	assert.match(client, /tr_card_meta[\s\S]{0,260}tr_kind tool/);
+	assert.match(client, /tr_card_meta[\s\S]{0,260}tr_chip sample/);
+	assert.doesNotMatch(client, /tr_kind|tr_mcp|tr_chip warn/, "kind/MCP chips must be removed");
 	assert.match(client, /\.tr_card_meta\{/);
 });
 
@@ -387,19 +400,20 @@ test("v2: insertTraitText splices at the caret with newline guard (behavioral)",
 
 /* ---------------- T4: role search ---------------- */
 
-test("T4 search: filterRoles is case-insensitive across name/id/description/tags/mcp/skills and blank query returns all (behavioral)", () => {
+test("T4 search: filterRoles is case-insensitive across name/id/description/tags; legacy mcp/skills tolerated but not indexed (behavioral)", () => {
 	// 从 bundle 抽取纯函数做行为断言（无 DOM 依赖）。
 	const start = client.indexOf("// >>> role-search");
 	const end = client.indexOf("// <<< role-search");
 	assert.ok(start > 0 && end > start, "role-search helper block markers not found");
 	const block = client.slice(start, end);
+	assert.doesNotMatch(block, /role\?\.mcp|role\?\.skills/, "removed mcp/skills fields must not be indexed");
 	const { filterRoles, roleMatchesQuery } = new Function(block + "\nreturn { filterRoles, roleMatchesQuery };")();
 	const roles = {
 		"alpha-id": { name: "Alpha 执行者", description: "Primary executor" },
 		"reviewer-id": { name: "评审者", description: "Performance Audit specialist" },
 		"tag-role": { name: "标签卡", description: "", tags: { security: 5, region: "Apac" } },
-		"mcp-role": { name: "MCP 卡", description: "", mcp: { serverName: "Server-MCP" } },
-		"skill-role": { name: "技能卡", description: "", skills: ["team-mcp-worker", "Code-Review"] }
+		// 旧配置里的 kind/mcp/skills/lifecycle 字段：搜索不崩，也不再把它们当索引字段。
+		"legacy-role": { name: "旧配置卡", description: "", kind: "tool", mcp: { serverName: "Server-MCP" }, skills: ["team-mcp-worker", "Code-Review"], lifecycle: "warm" }
 	};
 	const ids = (q) => filterRoles(roles, q).map(([id]) => id).sort();
 	// 空 / 空白 query（含非字符串）返回全部角色卡。
@@ -419,12 +433,12 @@ test("T4 search: filterRoles is case-insensitive across name/id/description/tags
 	assert.deepEqual(ids("SECURITY"), ["tag-role"]);
 	assert.deepEqual(ids("apac"), ["tag-role"]);
 	assert.deepEqual(ids("5"), ["tag-role"]);
-	// mcp.serverName（大小写不敏感）。
-	assert.deepEqual(ids("server-mcp"), ["mcp-role"]);
-	assert.deepEqual(ids("SERVER-MCP"), ["mcp-role"]);
-	// skills（大小写不敏感）。
-	assert.deepEqual(ids("team-mcp-worker"), ["skill-role"]);
-	assert.deepEqual(ids("CODE-REVIEW"), ["skill-role"]);
+	// 旧配置卡仍能按 name/id 命中，旧 mcp/skills 值不再参与匹配。
+	assert.deepEqual(ids("旧配置卡"), ["legacy-role"]);
+	assert.deepEqual(ids("LEGACY-ROLE"), ["legacy-role"]);
+	assert.deepEqual(ids("server-mcp"), []);
+	assert.deepEqual(ids("team-mcp-worker"), []);
+	assert.deepEqual(ids("code-review"), []);
 	// 无匹配 → 空集；清除查询（空串）→ 恢复全部。
 	assert.deepEqual(ids("zzz-no-such-role"), []);
 	assert.deepEqual(filterRoles(roles, "").length, Object.keys(roles).length);
@@ -441,7 +455,10 @@ test("T4 search: RolesSection header wires query state, search input, filtered c
 	const section = client.slice(sectionStart, sectionEnd);
 	// 搜索框：placeholder + aria-label 含「搜索」，受控 value 与 onChange 实时写 query。
 	assert.match(section, /className: "tr_search"/);
-	assert.match(section, /placeholder: "搜索角色卡（名称 \/ ID \/ 描述 \/ 标签 \/ MCP \/ skills）"/);
+	assert.match(section, /placeholder: "搜索角色卡（名称 \/ ID \/ 描述 \/ 标签）"/);
+	assert.doesNotMatch(section, /MCP|skills/, "search box must not advertise removed mcp/skills fields");
+	// 旧配置卡字段不参与渲染/保存：RolesSection 不再读取 role.kind / role.mcp / role.lifecycle / role.skills。
+	assert.doesNotMatch(section, /role\.kind|role\.mcp|role\.lifecycle|role\.skills|roleKind|\.mcp\?/);
 	assert.match(section, /"aria-label": "搜索角色卡"/);
 	assert.match(section, /value: query,/);
 	assert.match(section, /onChange: \(e\) => setQuery\(e\.target\.value\)/);

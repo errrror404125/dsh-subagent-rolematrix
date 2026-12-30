@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -10,10 +9,8 @@ import {
 	TEAM_WORKFLOW_SKILL, resolvePromptFragments, normalizePromptOverride, normalizePromptProfile
 } from "../lib/prompt-profiles.mjs";
 import { TRAIT_LIBRARY, TRAIT_GROUPS, TRAITS_ROUTE, traitsPayload } from "../lib/traits.mjs";
-import {
-	pruneCandidates, normalizeAutoPruneConfig, sessionLastActiveMs, startAutoPruneTimer
-} from "../lib/tool-cards.mjs";
 import * as backend from "../lib/index.js";
+const { normalizeAutoPruneConfig } = backend;
 
 test("compact and minimal prompt fragments respect character budgets", () => {
 	assert.ok(TEAM_PROTOCOL_COMPACT.length <= 900, "compact protocol length " + TEAM_PROTOCOL_COMPACT.length);
@@ -31,7 +28,7 @@ test("compact and minimal prompt fragments respect character budgets", () => {
 	assert.equal(frags.protocol, TEAM_PROTOCOL_COMPACT);
 	assert.equal(frags.entry, TEAM_ENTRY_COMPACT);
 	assert.equal(frags.context, TEAM_CONTEXT);
-	assert.equal(frags.toolWorkers, "");
+	assert.equal("toolWorkers" in frags, false, "tool-worker prompt override is gone");
 });
 
 test("standard profile keeps the original v1 text; index re-exports unchanged", () => {
@@ -66,7 +63,7 @@ test("resolvePromptFragments: profiles, fallbacks, overrides and 8000-char cap",
 	assert.equal(overridden.protocol, "CUSTOM-P");
 	assert.equal(overridden.entry, TEAM_ENTRY_DIRECTIVE);
 	assert.equal(overridden.context, TEAM_CONTEXT);
-	assert.equal(overridden.toolWorkers, "TW-OVERRIDE");
+	assert.equal("toolWorkers" in overridden, false, "legacy toolWorkers override is ignored");
 	// custom = compact base + overrides.
 	const custom = resolvePromptFragments({ promptProfile: "custom", promptOverrides: { entry: "E" } });
 	assert.equal(custom.protocol, TEAM_PROTOCOL_COMPACT);
@@ -119,43 +116,6 @@ test("traits library: 18-24 unique traits with groups, labels, text and appliesT
 	assert.equal(backend.TRAIT_LIBRARY, TRAIT_LIBRARY);
 });
 
-test("pruneCandidates idle threshold: unknown / below / above; target bypasses it", () => {
-	const members = [
-		{ name: "lead", role: "lead", phase: "active" },
-		{ name: "old", role: "teammate", phase: "active", status: "idle" },
-		{ name: "fresh", role: "teammate", phase: "active", status: "idle" },
-		{ name: "unknown", role: "teammate", phase: "active", status: "idle" }
-	];
-	const tasks = [];
-	const lifecycleOf = () => "once";
-	const now = 1_000_000_000;
-	const idleOf = (name) => ({ old: now - 40 * 60_000, fresh: now - 5 * 60_000, unknown: undefined }[name]);
-	const minIdleMs = 30 * 60_000;
-
-	const withThreshold = pruneCandidates({ members, tasks, lifecycleOf, idleOf, minIdleMs, now });
-	assert.deepEqual(withThreshold.retirable, ["old"]);
-	assert.deepEqual(withThreshold.skipped, [
-		{ name: "fresh", reason: "未到挂机阈值" },
-		{ name: "unknown", reason: "挂机时长未知" }
-	]);
-
-	// minIdleMs <= 0 disables the idle check entirely.
-	const noThreshold = pruneCandidates({ members, tasks, lifecycleOf, idleOf, minIdleMs: 0, now });
-	assert.deepEqual(noThreshold.retirable.sort(), ["fresh", "old", "unknown"]);
-	assert.deepEqual(noThreshold.skipped, []);
-
-	// Explicit target ignores the idle threshold (manual prune path).
-	const targeted = pruneCandidates({ members, tasks, lifecycleOf, idleOf, minIdleMs, now, target: "fresh" });
-	assert.deepEqual(targeted.retirable, ["fresh"]);
-	assert.deepEqual(targeted.skipped, []);
-
-	// Busy/tasked members keep their earlier skip reasons before the idle check.
-	const busy = pruneCandidates({
-		members: [members[0], { ...members[1], status: "running" }], tasks, lifecycleOf, idleOf, minIdleMs, now
-	});
-	assert.deepEqual(busy.skipped, [{ name: "old", reason: "忙碌中" }]);
-});
-
 test("normalizeAutoPruneConfig: defaults and invalid-value fallbacks", () => {
 	assert.deepEqual(normalizeAutoPruneConfig({}), { autoPrune: true, idleMinutes: 30, intervalMinutes: 10 });
 	assert.deepEqual(normalizeAutoPruneConfig({ autoPrune: false }), { autoPrune: false, idleMinutes: 30, intervalMinutes: 10 });
@@ -169,84 +129,6 @@ test("normalizeAutoPruneConfig: defaults and invalid-value fallbacks", () => {
 		normalizeAutoPruneConfig({ autoPrune: { get: () => false }, autoPruneIdleMinutes: { get: () => 45 }, autoPruneIntervalMinutes: { get: () => 5 } }),
 		{ autoPrune: false, idleMinutes: 45, intervalMinutes: 5 }
 	);
-});
-
-test("sessionLastActiveMs reads the session log mtime and returns undefined when absent", () => {
-	const root = mkdtempSync(join(tmpdir(), "dsh-v2-session-"));
-	try {
-		const dir = join(root, "ws1", "session-sess-42");
-		mkdirSync(dir, { recursive: true });
-		const file = join(dir, "session.v4.jsonl.zstd");
-		writeFileSync(file, "x");
-		const when = new Date("2026-12-01T00:00:00Z");
-		utimesSync(file, when, when);
-		const got = sessionLastActiveMs("sess-42", { root });
-		assert.equal(typeof got, "number");
-		assert.ok(Math.abs(got - when.getTime()) < 2000, "mtime ms " + got);
-		// Bare id matches the session-<id> dir too.
-		assert.equal(sessionLastActiveMs("session-sess-42", { root }), got);
-		assert.equal(sessionLastActiveMs("missing", { root }), undefined);
-		assert.equal(sessionLastActiveMs("", { root }), undefined);
-		// Non-session files in the dir are ignored.
-		writeFileSync(join(dir, "other.txt"), "y");
-		assert.equal(sessionLastActiveMs("sess-42", { root }), got);
-		assert.equal(sessionLastActiveMs("sess-42", { root: join(root, "nope") }), undefined);
-	} finally {
-		rmSync(root, { recursive: true, force: true });
-	}
-});
-
-test("startAutoPruneTimer: interval, unref, lead filtering, minIdleMs and disposer", async () => {
-	let config = { autoPrune: true, autoPruneIdleMinutes: 30, autoPruneIntervalMinutes: 5 };
-	const leads = [{ id: "leadA" }, { id: "leadB" }];
-	const membersOf = { leadA: [{ name: "lead", role: "lead" }, { name: "t1", role: "teammate", phase: "active" }], leadB: [{ name: "lead", role: "lead" }] };
-	const pruneCalls = [];
-	let intervalFn;
-	let intervalMs;
-	let unrefed = false;
-	let cleared;
-	const handle = { unref: () => { unrefed = true; } };
-	const timer = startAutoPruneTimer({
-		getConfig: () => config,
-		getAgents: () => ({ list: () => leads }),
-		teams: () => ({ listMembers: (agent) => membersOf[agent.id] ?? [] }),
-		pruneGroup: (agent, target, options) => { pruneCalls.push({ agent, target, options }); },
-		setIntervalFn: (fn, ms) => { intervalFn = fn; intervalMs = ms; return handle; },
-		clearIntervalFn: (h) => { cleared = h; }
-	});
-	assert.equal(typeof timer, "function");
-	assert.equal(intervalMs, 5 * 60_000);
-	assert.equal(unrefed, true);
-	// Tick: only leadA has teammates; minIdleMs = 30 min.
-	await intervalFn();
-	assert.equal(pruneCalls.length, 1);
-	assert.equal(pruneCalls[0].agent.id, "leadA");
-	assert.equal(pruneCalls[0].target, undefined);
-	assert.equal(pruneCalls[0].options.minIdleMs, 30 * 60_000);
-	// autoPrune=false → no prune even on tick.
-	config = { ...config, autoPrune: false };
-	await intervalFn();
-	assert.equal(pruneCalls.length, 1);
-	// autoPruneIdleMinutes=0 → minIdleMs 0 (no idle limit).
-	config = { autoPrune: true, autoPruneIdleMinutes: 0, autoPruneIntervalMinutes: 5 };
-	await intervalFn();
-	assert.equal(pruneCalls.length, 2);
-	assert.equal(pruneCalls[1].options.minIdleMs, 0);
-	// Disposer clears the interval and is idempotent.
-	timer();
-	timer();
-	assert.equal(cleared, handle);
-
-	// intervalMinutes = 0 → no timer at all (only team_spawn full triggers auto-prune).
-	let created = false;
-	const none = startAutoPruneTimer({
-		getConfig: () => ({ autoPrune: true, autoPruneIdleMinutes: 30, autoPruneIntervalMinutes: 0 }),
-		setIntervalFn: () => { created = true; return handle; },
-		clearIntervalFn: () => {}
-	});
-	assert.equal(created, false);
-	assert.equal(typeof none, "function");
-	none();
 });
 
 test("apply(): registers team-workflow skill + traits route + resolved prompt sections; disposer cleans up", async () => {
@@ -292,7 +174,7 @@ test("apply(): registers team-workflow skill + traits route + resolved prompt se
 		backend.setSessionOn("lead-1", true);
 		const config = { promptProfile: "compact", promptOverrides: { entry: "CUSTOM-ENTRY" }, roles: {} };
 		backend.apply(ctx, config);
-		assert.ok(skills.some((s) => s.name === "team-mcp-worker"));
+		assert.equal(skills.some((s) => s.name === "team-mcp-worker"), false, "MCP worker skill is gone");
 		const workflow = skills.find((s) => s.name === "team-workflow");
 		assert.ok(workflow, "team-workflow skill registered");
 		assert.equal(workflow.content, TEAM_WORKFLOW_SKILL.content);

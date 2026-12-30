@@ -33,7 +33,7 @@ body:
     id: dsh-version
     attributes:
       label: 使用的 DSH / 插件版本
-      placeholder: "例如 DSH 0.2.x stock / 插件 0.4.0"
+      placeholder: "例如 DSH 0.4.x / 插件 0.6.0（原生增强插件）"
     validations:
       required: false
   - type: checkboxes

@@ -6,12 +6,16 @@ import { homedir, tmpdir } from "node:os";
 import vm from "node:vm";
 
 import { entryListProblem } from "file:///C:/Users/Administrator/AppData/Roaming/npm/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-agent-preset-registry/lib/index.js";
-import { TOOL_KEYS, rolePresetId, buildRolePreset, roleCardWorkerDenial, SEED_ROLES } from "../lib/index.js";
+import { TOOL_KEYS, rolePresetId, buildRolePreset, SEED_ROLES } from "../lib/index.js";
+import * as backend from "../lib/index.js";
 
-test("TOOL_KEYS is a frozen non-empty list without run_code", () => {
+test("TOOL_KEYS is a frozen non-empty list without run_code or retired MCP switches", () => {
 	assert.ok(Array.isArray(TOOL_KEYS) && TOOL_KEYS.length >= 8);
 	assert.ok(Object.isFrozen(TOOL_KEYS));
 	assert.ok(!TOOL_KEYS.includes("run_code"), "run_code comes from the child runtime, not the preset");
+	assert.equal(TOOL_KEYS.includes("cakewalk"), false);
+	assert.equal(TOOL_KEYS.includes("matlab"), false);
+	assert.equal("roleCardWorkerDenial" in backend, false);
 });
 
 test("rolePresetId prefixes the card id", () => {
@@ -22,16 +26,6 @@ test("buildRolePreset returns null when the card has no tools (inherit)", () => 
 	assert.equal(buildRolePreset("x", { name: "X" }), null);
 	assert.equal(buildRolePreset("x", { name: "X", tools: null }), null);
 	assert.equal(buildRolePreset("x", { name: "X", tools: "read" }), null);
-});
-
-test("roleCardWorkerDenial follows MCP role-card flags and inheritance", () => {
-	const roles = { trimmed: { tools: { read: true } }, enabled: { tools: { cakewalk: true, matlab: true } }, inherited: { tools: null } };
-	assert.match(roleCardWorkerDenial("sonar_worker", "trimmed", roles), /denied by role card/);
-	assert.match(roleCardWorkerDenial("matlab_worker", "trimmed", roles), /denied by role card/);
-	assert.equal(roleCardWorkerDenial("sonar_worker", "enabled", roles), undefined);
-	assert.equal(roleCardWorkerDenial("matlab_worker", "enabled", roles), undefined);
-	assert.equal(roleCardWorkerDenial("sonar_worker", "inherited", roles), undefined);
-	assert.equal(roleCardWorkerDenial("sonar_worker", "missing", roles), undefined);
 });
 
 test("buildRolePreset maps only true keys onto plugin entries", () => {
@@ -64,25 +58,20 @@ test("buildRolePreset omits tool-fs entirely when every fs key is off", () => {
 	assert.ok(ids.includes("persona"));
 });
 
-test("buildRolePreset emits legacy MCP rows only for on keys with a detected server config", () => {
+test("buildRolePreset ignores legacy MCP tool switches and never mounts MCP rows", () => {
 	const mcpServers = {
 		cakewalk: { serverName: "cakewalk", transport: "stdio", command: "node", args: ["cakewalk-mcp.js"], failOnStartupError: false, secret: "drop" },
 		matlab: { serverName: "matlab", transport: "stdio", command: "node", args: ["matlab-mcp.cjs"] }
 	};
-	const preset = buildRolePreset("ex", { name: "执行", tools: { cakewalk: true, matlab: true } }, { mcpServers });
-	const cw = preset.plugins.find((p) => p.id === "mcp-cakewalk");
-	const ml = preset.plugins.find((p) => p.id === "mcp-matlab");
-	assert.ok(cw && ml);
-	assert.equal(cw.name, "@deepseek-ai/dsh-mcp-client");
-	assert.equal(cw.config.serverName, "cakewalk");
-	assert.equal(cw.config.transport, "stdio");
-	assert.equal(cw.config.failOnStartupError, false);
-	assert.equal(cw.config.secret, undefined, "only whitelisted config keys are copied");
-	assert.equal(ml.config.serverName, "matlab");
-	assert.deepEqual(cw.config.args, ["cakewalk-mcp.js"]);
-	assert.deepEqual(ml.config.args, ["matlab-mcp.cjs"]);
-	const bare = buildRolePreset("ex2", { name: "执行", tools: { cakewalk: true } });
-	assert.equal(bare.plugins.find((p) => p.id === "mcp-cakewalk"), undefined, "no detected config -> no MCP row");
+	const preset = buildRolePreset("ex", { name: "执行", tools: { read: true, cakewalk: true, matlab: true } }, { mcpServers });
+	const ids = preset.plugins.map((p) => p.id);
+	assert.ok(ids.includes("tool-fs"), "plain agent tool keys still map");
+	assert.equal(ids.includes("mcp-cakewalk"), false);
+	assert.equal(ids.includes("mcp-matlab"), false);
+	assert.equal(preset.plugins.some((p) => p.name === "@deepseek-ai/dsh-mcp-client"), false, "legacy MCP switches never mount a client row");
+	assert.equal(ids.includes("tool-skill"), false);
+	const onlyMcp = buildRolePreset("ex2", { name: "执行", tools: { cakewalk: true, matlab: true } }, { mcpServers });
+	assert.deepEqual(onlyMcp.plugins.map((p) => p.id), ["persona", "compaction"], "retired keys contribute no plugins");
 });
 
 test("seed cards carry tools maps restricted to TOOL_KEYS", () => {
@@ -104,12 +93,14 @@ test("every generated preset passes the real registry entryListProblem validator
 	}
 });
 
-test("client.js TOOL_KEYS matches the server list", () => {
+test("server TOOL_KEYS drops retired MCP switches and matches the (concurrently migrated) client list", () => {
 	const client = readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
 	const match = client.match(/const TOOL_KEYS = \[([^\]]*)\]/);
 	assert.ok(match, "client must define TOOL_KEYS");
 	const clientKeys = match[1].split(",").map((s) => s.trim().replace(/^"|"$/g, "")).filter(Boolean);
-	assert.deepEqual(clientKeys, [...TOOL_KEYS]);
+	assert.deepEqual([...TOOL_KEYS], ["read", "readImage", "write", "edit", "applyPatch", "search", "pwsh", "bash"]);
+	for (const key of TOOL_KEYS) assert.ok(clientKeys.includes(key), "client key missing: " + key);
+	assert.equal(clientKeys.includes("cakewalk"), false, "retired MCP switch must not remain in the client list");
 });
 
 test("patched applyRoleCard passes agentPreset from the card tools allowlist", async (t) => {

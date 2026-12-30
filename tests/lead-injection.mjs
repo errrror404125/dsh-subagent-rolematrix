@@ -135,6 +135,15 @@ check("消息形状：自定义文本也被单行化", () => {
 	assert.equal(message.source.summary, "第一行 第二行 第三行");
 });
 
+check("消息形状：null/空文本兜底为默认指令，content.text 绝不能是 null", () => {
+	for (const bad of [null, "", "   ", 0, {}]) {
+		const message = teamDirectiveMessage(bad);
+		assert.equal(typeof message.content[0].text, "string");
+		assert.equal(message.content[0].text, TEAM_ENTRY_DIRECTIVE);
+		assert.notEqual(message.source.summary, "null");
+	}
+});
+
 check("子 agent 判定：parentSession / delegationDepth / root", () => {
 	assert.equal(isChildSession({ session: { header: { id: "s1", parentSession: "session-root" } } }), true);
 	assert.equal(isChildSession({ session: { header: { id: "s1", delegationDepth: 1 } } }), true);

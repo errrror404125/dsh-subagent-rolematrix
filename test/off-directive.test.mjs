@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { subagentToolDenial, sessionSwitchOn, planTeamEntryDirective, sameSessionId, TEAM_OFF_DIRECTIVE, TEAM_ENTRY_DIRECTIVE, TEAM_OFF_CONSENT_DENIAL, SUBAGENT_TOOL_NAMES, TOOL_WORKER_ALLOWLIST } from "../lib/index.js";
+import { subagentToolDenial, sessionSwitchOn, planTeamEntryDirective, sameSessionId, TEAM_OFF_DIRECTIVE, TEAM_ENTRY_DIRECTIVE, TEAM_OFF_CONSENT_DENIAL, TEAM_ON_DELEGATION_DENIAL, SUBAGENT_TOOL_NAMES } from "../lib/index.js";
+import * as backend from "../lib/index.js";
 
 const userTurn = (step = 1) => ({ step, messages: [{ role: "user", source: { kind: "user" }, content: "继续" }] });
 
@@ -38,7 +39,7 @@ test("开关关闭：普通工具与非团队工具不受影响", () => {
 });
 
 test("开关开启：宿主直连委派工具被拒，team_spawn/team_role/只读工具放行", () => {
-	const onDenial = "团队模式开启（硬约束）：委派必须走 team_spawn + 已启用角色卡；宿主 subagent/subagent_fork/spawn_teammate 已禁用（避免绕过角色卡与模型白名单）。sonar_worker/matlab_worker 工具卡仍可直接调用。";
+	const onDenial = TEAM_ON_DELEGATION_DENIAL;
 	for (const name of ["subagent", "subagent_fork", "spawn_teammate"]) {
 		assert.equal(subagentToolDenial(name, true), onDenial, name);
 		assert.match(subagentToolDenial(name, true), /硬约束/);
@@ -49,10 +50,7 @@ test("开关开启：宿主直连委派工具被拒，team_spawn/team_role/只�
 	for (const name of ["team_spawn", "team_role", "read", "pwsh"]) {
 		assert.equal(subagentToolDenial(name, true), undefined, name);
 	}
-	// 白名单可显式放行（工具卡 / 显式配置）
-	assert.equal(subagentToolDenial("subagent", true, {}, ["subagent"]), undefined);
-	assert.equal(subagentToolDenial("spawn_teammate", true, {}, ["spawn_teammate"]), undefined);
-	for (const name of TOOL_WORKER_ALLOWLIST) assert.equal(subagentToolDenial(name, true, {}), undefined, name);
+	assert.equal("TOOL_WORKER_ALLOWLIST" in backend, false, "tool-subagent allowlist removed");
 });
 
 test("开关关闭：team_comm/team_task 只读旁路放行，写动作硬拒", () => {
@@ -84,16 +82,6 @@ test("开关关闭：team_spawn 放行到 handler（spawn/dispatch/prune/wait）
 	}
 });
 
-test("开关关闭：sonar_worker/matlab_worker 直接调用免审批放行（工具子代理白名单）", () => {
-	for (const name of ["sonar_worker", "matlab_worker"]) {
-		assert.equal(subagentToolDenial(name, false, {}), undefined, name);
-		assert.equal(subagentToolDenial(name, false, {}, [name]), undefined, name + " with allow list");
-		assert.equal(subagentToolDenial(name, false, {}, TOOL_WORKER_ALLOWLIST), undefined, name + " with default whitelist");
-	}
-	assert.equal(subagentToolDenial("sonar_worker", true, {}), undefined, "team on keeps worker whitelist");
-	assert.equal(subagentToolDenial("matlab_worker", true, {}), undefined, "team on keeps worker whitelist");
-});
-
 test("sessionSwitchOn：自己开则放行；关闭时父会话开则放行；都没有则拒", () => {
 	const on = new Set(["self", "lead"]);
 	const isOn = (id) => on.has(id);
@@ -118,19 +106,16 @@ test("入口指令：非首步、无用户发言、子会话都不注入", () =>
 	assert.equal(planTeamEntryDirective(userTurn(), { on: false, isChild: true }), null);
 });
 
-test("开关关闭：指令写明普通子代理须经 team_spawn 一次性审批，工具子代理免审批", () => {
-	for (const name of TOOL_WORKER_ALLOWLIST) {
-		assert.equal(subagentToolDenial(name, false, {}), undefined, name);
-	}
-	assert.match(TEAM_OFF_DIRECTIVE, /sonar_worker/);
-	assert.match(TEAM_OFF_DIRECTIVE, /matlab_worker/);
+test("开关关闭：指令写明子代理须经 team_spawn 一次性审批，不再提及已移除的工具子代理/工具卡", () => {
 	assert.match(TEAM_OFF_DIRECTIVE, /team_spawn/);
 	assert.match(TEAM_OFF_DIRECTIVE, /一次性同意/);
 	assert.match(TEAM_OFF_DIRECTIVE, /never/);
-	assert.match(TEAM_OFF_DIRECTIVE, /不受此限/);
-	assert.match(TEAM_OFF_CONSENT_DENIAL, /不受此限/);
 	assert.doesNotMatch(TEAM_OFF_DIRECTIVE, /禁用一切子智能体/);
-	// 普通委派工具不因 allowToolSubagents 白名单而放行
-	assert.equal(subagentToolDenial("subagent", false, {}, TOOL_WORKER_ALLOWLIST), TEAM_OFF_CONSENT_DENIAL);
-	assert.equal(subagentToolDenial("spawn_teammate", false, {}, TOOL_WORKER_ALLOWLIST), TEAM_OFF_CONSENT_DENIAL);
+	for (const text of [TEAM_OFF_DIRECTIVE, TEAM_OFF_CONSENT_DENIAL, TEAM_ON_DELEGATION_DENIAL]) {
+		assert.doesNotMatch(text, /sonar_worker|matlab_worker|工具子代理|工具卡|kind="tool"|不受此限/);
+	}
+	// 守卫只认 (toolName, on, args)；旧的白名单第 4 参不再生效，普通委派工具照旧拒绝。
+	assert.equal(subagentToolDenial("subagent", false, {}, ["subagent", "spawn_teammate"]), TEAM_OFF_CONSENT_DENIAL);
+	assert.equal(subagentToolDenial("spawn_teammate", false, {}, ["spawn_teammate"]), TEAM_OFF_CONSENT_DENIAL);
+	assert.equal(subagentToolDenial("subagent", true, {}, ["subagent"]), TEAM_ON_DELEGATION_DENIAL);
 });

@@ -5,13 +5,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as backend from "../lib/index.js";
 import {
-	ROLE_TOOL_GLOBAL_MAP, DEFAULT_TOOL_WORKER_TOOLS, roleIdFromPreset, resolveChildRoleId,
+	ROLE_TOOL_GLOBAL_MAP, roleIdFromPreset, resolveChildRoleId,
 	globalToolAllowlist, intersectAllowlist, restrictChildAgent
 } from "../lib/tool-scope.mjs";
+import * as toolScope from "../lib/tool-scope.mjs";
 import { lintBrief, estimateTokens, BRIEF_MAX_CHARS } from "../lib/brief-lint.mjs";
 import { extractPlanSlice, loadPlanSlice, composeSpawnPrompt, PLAN_SLICE_MAX_CHARS } from "../lib/plan-slice.mjs";
 import { TEAM_WORKER_DIRECTIVE, TEAM_WORKFLOW_SKILL, TEAM_PROTOCOL_COMPACT, TEAM_ENTRY_COMPACT } from "../lib/prompt-profiles.mjs";
-import { TEAM_MCP_WORKER_SKILL, buildToolWorkerPersona } from "../lib/tool-cards.mjs";
 
 const ROLES = {
 	exec: {
@@ -20,7 +20,8 @@ const ROLES = {
 		tools: { read: true, readImage: true, write: true, edit: true, applyPatch: true, search: true, pwsh: true, bash: true }
 	},
 	plain: { name: "Plain", enabled: true, provider: "deepseek-official", model: "deepseek-flash", reasoningEffort: "low", maxTokens: 8000, description: "无 tools 的普通卡", prompt: "PLAIN-PROMPT", tags: { research: 3 } },
-	toolcard: { name: "Tool", kind: "tool", enabled: true, provider: "deepseek-official", model: "deepseek-flash", reasoningEffort: "low", maxTokens: 8000, description: "MCP 工具卡", mcp: { serverName: "cakewalk" } },
+	// Old settings shape: kind/mcp/skills are legacy and must be ignored (no tool-card defaults).
+	toolcard: { name: "Tool", kind: "tool", enabled: true, provider: "deepseek-official", model: "deepseek-flash", reasoningEffort: "low", maxTokens: 8000, description: "旧 MCP 工具卡", mcp: { serverName: "cakewalk" }, skills: ["audio-tools"] },
 	critic: { name: "Critic", enabled: true, provider: "deepseek-official", model: "deepseek-v4-pro", reasoningEffort: "high", maxTokens: 8000, description: "评审", prompt: "CRITIC-PROMPT", tags: { review: 5 } }
 };
 
@@ -153,14 +154,14 @@ function makeAgent({ preset, parentSession = "lead-1", toolNames = ALL_GLOBALS, 
 // 1. tool-scope pure helpers + agent/created restriction
 // ---------------------------------------------------------------------------
 
-test("tool-scope: role tools map to global tools; defaults and non-trimmed cards", () => {
+test("tool-scope: role tools map to global tools; legacy tool-card fields get no defaults", () => {
 	assert.deepEqual(globalToolAllowlist(ROLES.exec), ["read", "read_image", "write", "edit", "apply_patch", "glob", "grep", "pwsh", "bash"]);
-	assert.deepEqual(globalToolAllowlist(ROLES.toolcard), ["read", "write", "glob", "grep", "pwsh"]);
+	assert.equal(globalToolAllowlist(ROLES.toolcard), null, "legacy kind=tool without tools is not trimmed");
 	assert.equal(globalToolAllowlist(ROLES.plain), null);
 	assert.deepEqual(globalToolAllowlist({ tools: {} }), []);
-	assert.deepEqual(globalToolAllowlist({ kind: "tool", tools: { read: true, cakewalk: true, matlab: true } }), ["read"]);
+	assert.deepEqual(globalToolAllowlist({ kind: "tool", mcp: { serverName: "cakewalk" }, tools: { read: true, cakewalk: true, matlab: true } }), ["read"], "retired MCP keys map to no global tool");
 	for (const names of Object.values(ROLE_TOOL_GLOBAL_MAP)) assert.equal(names.includes("run_code"), false);
-	assert.equal(DEFAULT_TOOL_WORKER_TOOLS.edit, undefined);
+	assert.equal("DEFAULT_TOOL_WORKER_TOOLS" in toolScope, false, "tool-card default tool set removed");
 	assert.equal(roleIdFromPreset("role-exec"), "exec");
 	assert.equal(roleIdFromPreset("standard"), null);
 	assert.equal(roleIdFromPreset("role-"), null);
@@ -194,13 +195,13 @@ test("tool-scope: restrictChildAgent intersects known names, applies once, and f
 	assert.equal(again.reason, "already-applied");
 	assert.equal(calls.length, 1, "restrict applied exactly once per agent");
 
-	// role without tools -> no restriction; tool card without tools -> default set; disabled -> no-op.
+	// role without tools -> no restriction; legacy tool card without tools -> also unrestricted; disabled -> no-op.
 	const plain = makeAgent({ preset: "role-plain" });
 	assert.equal(restrictChildAgent(plain.agent, { isChild: true, roles: ROLES, applied }).applied, false);
 	assert.equal(plain.calls.length, 0);
 	const toolcard = makeAgent({ preset: "role-toolcard" });
-	assert.equal(restrictChildAgent(toolcard.agent, { isChild: true, roles: ROLES, applied }).applied, true);
-	assert.deepEqual(toolcard.calls[0].allow, ["read", "write", "glob", "grep", "pwsh"]);
+	assert.equal(restrictChildAgent(toolcard.agent, { isChild: true, roles: ROLES, applied }).applied, false);
+	assert.equal(toolcard.calls.length, 0);
 	const disabled = makeAgent({ preset: "role-exec" });
 	assert.equal(restrictChildAgent(disabled.agent, { isChild: true, roles: ROLES, applied, enabled: false }).reason, "disabled");
 	assert.equal(disabled.calls.length, 0);
@@ -614,9 +615,4 @@ test("prompts: v5 gate:self / brief<=1600 / plan slice guidance within compact b
 	assert.ok(TEAM_WORKFLOW_SKILL.content.includes("plan_path"));
 	assert.ok(TEAM_WORKFLOW_SKILL.content.includes("上下文包"));
 	assert.ok(TEAM_WORKFLOW_SKILL.content.includes("不重读全 plan"));
-	const persona = buildToolWorkerPersona(ROLES.toolcard, { skillNames: ["team-mcp-worker"], mcpMissing: false });
-	assert.match(persona, /不重读已读文件/);
-	assert.match(persona, /writeScope/);
-	assert.match(TEAM_MCP_WORKER_SKILL.content, /不重读全文/);
-	assert.match(TEAM_MCP_WORKER_SKILL.content, /writeScope/);
 });
