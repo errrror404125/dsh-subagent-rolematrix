@@ -1,6 +1,6 @@
 {
   "name": "dsh-subagent-rolematrix",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Native enhancement plugin (enhancement layer) for DSH native agent collaboration and native MCP: role-card settings editor, role-to-native-preset compilation, role-based team_spawn wrapper, team_role/team_spawn/team_review tools, subagent tool trimming, brief lint, plan slicing, review gates and compact cache-friendly prompts. It ships no team service, communication, task board, tool-subagents or MCP workers and does not take over native MCP; native subagent/agent-team tools, the task board and the 智能体团队协作 switch are the base, and native MCP servers configured with toolLoading: on-demand replace the former tool-subagent workers. This plugin only adds the role/quality layer.",
   "type": "module",
   "license": "MIT",

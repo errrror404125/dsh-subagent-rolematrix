@@ -3,6 +3,13 @@
 本文件记录 `dsh-subagent-rolematrix` 的重要变更。格式参考 Keep a Changelog，版本号遵循 SemVer。
 本项目为个人自用项目，仅在 0.4.0 起整理公开发布，不编造更早的版本记录。
 
+## 0.6.1 - 2026-12-31
+
+### 模型校验以实时模型目录为准
+- 移除 `lib/index.js` 与 `lib/client.js` 中硬编码的 `MODEL_RENAMES` / `DEEPSEEK_MODELS`：不再跨 provider 把 `deepseek-v4.1-flash` 改名为 `deepseek-flash`，模型 id 合法性只按宿主实时模型目录（`catalog.models[provider]`）判断。
+- 修复 `executor-ds`（`opencode-go/deepseek-v4.1-flash`）经角色卡校验后被误改成 `opencode-go/deepseek-flash` 导致 `team_spawn` 报 `provider "opencode-go" has no configured model "deepseek-flash"` 的问题；模型目录未加载时不在前端预判或拒绝。
+- 实测：角色卡保持 `opencode-go/deepseek-v4.1-flash (high)`，`team_spawn` 使用 `executor-ds` 不覆盖 provider/model 可成功拉起并完成回复；`node --test` 176 项 168 通过 / 0 失败 / 8 跳过。
+
 ## 0.6.0 - 2026-12-31
 
 > 定位变更：自 0.6.0 起，本项目已由独立团队插件改组为 **DSH 原生智能体协作与原生 MCP 的增强插件（enhancement plugin）**——不再自带团队、通信、任务板、工具子代理或 MCP worker，也不接管原生 MCP；原生协作与原生 MCP 是基座，本插件只加角色卡与质量增强层（角色卡编辑器、`role-<id>` Agent Preset 编译、工具面裁剪、brief lint、plan 切片、评审门禁与分层提示词）。

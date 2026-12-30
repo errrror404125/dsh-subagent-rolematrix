@@ -10,7 +10,7 @@
 
 DSH（DeepSeek Harness）的原生智能体协作与原生 MCP 增强插件：用可编辑的**角色卡**描述子代理，把角色卡编译为原生 `role-<id>` Agent Preset，并提供角色推荐、按角色委派、工具面裁剪、brief lint、plan 切片、评审门禁与分层提示词。协作基座（子代理委派/通信/等待/任务板、原生「智能体团队协作」开关与上限/模型设置）全部复用 DSH 0.4 原生能力，插件不再维护自己的团队开关、通信或任务板。
 
-- 当前版本：`0.6.0`（未发布到 npm，直接从仓库 checkout 安装）
+- 当前版本：`0.6.1`（未发布到 npm，直接从仓库 checkout 安装）
 - 许可证：MIT
 - 宿主：DSH 0.4.0+（依赖原生 `subagent` / `subagent_fork` / `list_agents` / `send_message` / `wait_agent` / `interrupt_agent` / `team_task_*` 与 `agent-team` 插件；`tool-subagent` / `tool-subagent-fork` / `tool-agent-team` 需在 profile 启用）
 - 仓库：<https://github.com/errrror404125/dsh-subagent-rolematrix>
@@ -83,7 +83,7 @@ node scripts/team.mjs install --profile web --write
 ### Tarball 安装（分享给他人）
 ```bash
 npm pack
-dsh plugin --profile web add <生成的 dsh-subagent-rolematrix-0.6.0.tgz>
+dsh plugin --profile web add <生成的 dsh-subagent-rolematrix-0.6.1.tgz>
 ```
 tarball 不包含 `test/`，`node scripts/team.mjs verify` 会把测试项记为 `skipped`，这是预期行为。
 
