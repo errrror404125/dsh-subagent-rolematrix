@@ -22,7 +22,7 @@ globalThis.window.__ModuleLoader__ = { load(mod) {
     // Official gating API: registration happens only once the namespace is served.
     whileServed(namespaces, register) { register(new Set(namespaces)); return () => {}; }
   };
-  const remote = { session: { modelCatalog: async () => ({ ok: true, value: { groups: [{ id: "deepseek-official", label: "DeepSeek", models: [{ id: "deepseek-flash", label: "Flash" }] }] } }) } };
+  const remote = { models: { catalog: async () => ({ ok: true, value: { groups: [{ id: "deepseek-official", label: "DeepSeek", models: [{ id: "deepseek-flash", label: "Flash", reasoning: { efforts: [{ id: "low", name: "Low" }] } }] }] } }) } };
   const ctx = { slots, remote, get: (n) => (n === "configForms" ? configForms : undefined), logger: { warn() {} } };
   ns.apply(ctx);
   setTimeout(() => {
