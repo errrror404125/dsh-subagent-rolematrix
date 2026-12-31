@@ -18,7 +18,8 @@ DSH（DeepSeek Harness）的原生智能体协作与原生 MCP 增强插件：�
 ## 功能概览
 
 ### 角色卡设置页
-- Web 设置页（`lib/client.js`，手写 `React.createElement` bundle，无 JSX、无构建步骤）可增删改普通角色卡：`enabled`、`provider`、`model`、`reasoningEffort`、`maxTokens`、`costTier`、`tags`、`lifecycle`、`fallback`、`tools`、`description`、`prompt` 等。
+- Web 设置页（`lib/client.js`，手写 `React.createElement` bundle，无 JSX、无构建步骤）可增删改普通角色卡：`enabled`、`provider`、`model`、`reasoningEffort`、`maxTokens`、`maxConcurrent`、`costTier`、`tags`、`lifecycle`、`fallback`、`tools`、`description`、`prompt` 等。
+- 角色卡支持 `maxConcurrent`（并发上限）：在卡片上直接输入正整数（0 或留空 = 不限制），失焦或回车即写回配置；`team_spawn` 按角色计数，达到上限时直接拒绝新派单并列出正在运行的成员，子代理结束后会释放名额。当前本地 Qwen 角色 `执行者qwen4-默认2` 配为 1。
 - 支持卡片搜索/过滤、"最近使用"词条分组、示例 chip、模型/思考强度下拉与刷新，"恢复示例卡"不会覆盖已有卡片；不再提供工具卡/MCP worker 字段。
 - 角色数据以纯 JSON 存放，默认 `~/.dsh/teams/roles.json`（可用 `DSH_TEAM_ROLES_FILE` / `DSH_TEAMS_DIR` 覆盖）；内置两张示例卡 `example-executor`、`example-reviewer`。
 
@@ -28,7 +29,7 @@ DSH（DeepSeek Harness）的原生智能体协作与原生 MCP 增强插件：�
 | 工具 | action | 用途 |
 | --- | --- | --- |
 | `team_role` | `list` / `get` / `suggest` / `status` | 查看角色卡、按任务推荐角色、查看宿主服务与原生团队开关状态（不再提供 `mode` 写开关） |
-| `team_spawn` | `spawn`（默认） | 按 `role_id` 通过原生 `subagents.startActivation` 委派子代理；支持原生 preset、模型/思考强度覆盖、plan 切片与 brief lint。`dispatch`/`prune`/`wait` 已移除，请改用原生 `team_task_create`、`interrupt_agent`/`list_agents`、`wait_agent` |
+| `team_spawn` | `spawn`（默认） | 按 `role_id` 通过原生 `subagents.startActivation` 委派子代理；支持原生 preset、模型/思考强度覆盖、plan 切片与 brief lint，并按角色卡 `maxConcurrent` 硬限制并发。`dispatch`/`prune`/`wait` 已移除，请改用原生 `team_task_create`、`interrupt_agent`/`list_agents`、`wait_agent` |
 | `team_review` | `verdict` / `visual` / `hard` / `fallback` / `diagnose` | 落库评审结论（`pass`/`needs_revision`/`reject`）、视觉/困难模式评审、兜底选人、子代理失败诊断 |
 
 通信、任务板、会话开关与团队上限/回收由 DSH 原生工具和原生「智能体团队协作」开关负责；插件不再提供 `team_comm` / `team_task` 工具、`mode` 路由或输入框团队 chip。

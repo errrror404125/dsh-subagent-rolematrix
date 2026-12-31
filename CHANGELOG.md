@@ -3,6 +3,14 @@
 本文件记录 `dsh-subagent-rolematrix` 的重要变更。格式参考 Keep a Changelog，版本号遵循 SemVer。
 本项目为个人自用项目，仅在 0.4.0 起整理公开发布，不编造更早的版本记录。
 
+## Unreleased - 2027-01-01
+
+### 角色级并发上限（`maxConcurrent`）
+- 角色卡 schema 新增 `maxConcurrent`（非负整数，0 = 不限制，默认 0），角色镜像 `plain()` 同步保留。
+- 设置卡片新增“并发上限”数字输入，卡片与新建/编辑弹窗都可填；失焦或回车自动经 `scope.set("roles", ...)` 写回配置，Esc 还原。
+- `team_spawn` 新增进程级角色槽位闸门（`lib/role-concurrency.mjs`）：同步检查并占位，同一角色并发达到上限时直接拒绝并列出运行中成员；激活启动失败或 `activation.result` 结束后自动释放，`Promise.all` 同时派单不会击穿限制。
+- 实测：`test/role-concurrency.test.mjs` 7 项通过，全量 `npm test` 183 项 175 通过 / 0 失败 / 8 跳过；本机 `执行者qwen4-默认2` 角色已配置 `maxConcurrent: 1`。
+
 ## 0.6.1 - 2026-12-31
 
 ### 模型校验以实时模型目录为准
